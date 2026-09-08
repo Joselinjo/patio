@@ -41,7 +41,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
       setStep(step + 1);
     } else {
       await saveProfile({
-        alias: alias.trim() || 'PatoMisterioso',
+        alias: alias.trim() || 'PatoGranadino',
         campusId: selectedCampus,
         faculty: selectedFaculty,
         avatarId: selectedAvatarId,
@@ -61,25 +61,24 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Header & Progress */}
+      {/* Header & Step progress */}
       <View style={styles.header}>
         {step > 1 ? (
-          <TouchableOpacity onPress={handleBack} style={styles.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Ionicons name="chevron-back" size={24} color={THEME.colors.text} />
+          <TouchableOpacity onPress={handleBack} style={styles.backBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+            <Ionicons name="chevron-back" size={20} color="#0F172A" />
           </TouchableOpacity>
         ) : (
           <View style={styles.backBtnPlaceholder} />
         )}
 
-        {/* Step Indicator */}
-        <View style={styles.progressContainer}>
-          {[1, 2, 3, 4].map((i) => (
+        <View style={styles.stepsWrap}>
+          {[1, 2, 3, 4].map((s) => (
             <View
-              key={i}
+              key={s}
               style={[
-                styles.progressDot,
-                i <= step && styles.progressDotActive,
-                i === step && styles.progressDotCurrent,
+                styles.stepLine,
+                s <= step && styles.stepLineActive,
+                s === step && styles.stepLineCurrent,
               ]}
             />
           ))}
@@ -93,23 +92,23 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
         {step === 1 && (
           <View style={styles.stepContainer}>
             <View style={styles.heroBadge}>
-              <Text style={styles.heroEmoji}>🦆</Text>
+              <Text style={styles.heroBadgeEmoji}>🦆</Text>
             </View>
-            <Text style={styles.title}>Bienvenido a Patio</Text>
+            <Text style={styles.title}>Entra al Patio</Text>
             <Text style={styles.subtitle}>
               El qué se dice y quién está en Granada. Tu identidad real está protegida: elige tu alias anónimo.
             </Text>
 
             <View style={styles.inputCard}>
-              <Text style={styles.inputLabel}>TU ALIAS EN EL PATIO</Text>
+              <Text style={styles.inputLabel}>TU ALIAS UNIVERSITARIO</Text>
               <View style={styles.inputRow}>
                 <Text style={styles.inputPrefix}>@</Text>
                 <TextInput
                   style={styles.textInput}
                   value={alias}
                   onChangeText={setAlias}
-                  placeholder="Escribe tu alias..."
-                  placeholderTextColor={THEME.colors.textMuted}
+                  placeholder="alias_ugr"
+                  placeholderTextColor="#94A3B8"
                   maxLength={24}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -121,14 +120,14 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
                 onPress={() => setAlias(generateRandomAlias())}
                 activeOpacity={0.7}
               >
-                <Ionicons name="dice-outline" size={18} color={THEME.colors.primary} />
+                <Ionicons name="shuffle" size={16} color={THEME.colors.primary} />
                 <Text style={styles.randomBtnText}>Generar alias aleatorio</Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.privacyBanner}>
-              <Ionicons name="shield-checkmark" size={20} color={THEME.colors.success} />
-              <Text style={styles.privacyText}>
+            <View style={styles.noticeBox}>
+              <Ionicons name="shield-checkmark" size={18} color="#059669" />
+              <Text style={styles.noticeText}>
                 Anonimato garantizado. Tus compañeros sólo verán este alias y tu pato.
               </Text>
             </View>
@@ -138,14 +137,13 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
         {/* STEP 2: CAMPUS & FACULTAD */}
         {step === 2 && (
           <View style={styles.stepContainer}>
-            <Text style={styles.title}>¿Por dónde te mueves?</Text>
+            <Text style={styles.title}>¿Dónde estudias?</Text>
             <Text style={styles.subtitle}>
-              Conéctate a la conversación de tu facultad y de toda la comunidad universitaria de Granada.
+              Conéctate a la conversación de tu centro y monitoriza el aforo de tus bibliotecas.
             </Text>
 
-            {/* Campus Selector Pills */}
-            <Text style={styles.sectionTitle}>SELECCIONA TU CAMPUS</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campusPillsList}>
+            <Text style={styles.sectionLabel}>SELECCIONA TU CAMPUS</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campusPills}>
               {CAMPUSES.map((c) => {
                 const isSelected = c.id === selectedCampus;
                 return (
@@ -160,7 +158,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
                       isSelected && { backgroundColor: c.color, borderColor: c.color },
                     ]}
                   >
-                    <Text style={[styles.campusPillText, isSelected && styles.campusPillTextSelected]}>
+                    <Text style={[styles.campusPillText, isSelected && { color: '#FFFFFF', fontWeight: '800' }]}>
                       {c.name}
                     </Text>
                   </TouchableOpacity>
@@ -168,8 +166,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
               })}
             </ScrollView>
 
-            {/* Faculties List */}
-            <Text style={[styles.sectionTitle, { marginTop: THEME.spacing.lg }]}>TU FACULTAD O ESCUELA</Text>
+            <Text style={[styles.sectionLabel, { marginTop: 24 }]}>TU FACULTAD O ESCUELA</Text>
             <View style={styles.facultyList}>
               {currentCampus.faculties.map((fac) => {
                 const isSelected = selectedFaculty === fac;
@@ -178,12 +175,13 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
                     key={fac}
                     onPress={() => setSelectedFaculty(fac)}
                     style={[
-                      styles.facultyCard,
-                      isSelected && { borderColor: currentCampus.color, backgroundColor: THEME.colors.card },
+                      styles.facultyRow,
+                      isSelected && { borderColor: currentCampus.color, backgroundColor: '#FFFFFF' },
                     ]}
+                    activeOpacity={0.7}
                   >
-                    <View style={[styles.facultyIndicator, { backgroundColor: isSelected ? currentCampus.color : THEME.colors.border }]} />
-                    <Text style={[styles.facultyText, isSelected && { color: THEME.colors.text, fontWeight: '600' }]}>
+                    <View style={[styles.facultyIndicator, { backgroundColor: isSelected ? currentCampus.color : '#E2E8F0' }]} />
+                    <Text style={[styles.facultyName, isSelected && { fontWeight: '700', color: '#0F172A' }]}>
                       {fac}
                     </Text>
                     {isSelected && (
@@ -196,28 +194,27 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
           </View>
         )}
 
-        {/* STEP 3: AVATAR / PATO */}
+        {/* STEP 3: ELIGE TU PATO */}
         {step === 3 && (
           <View style={styles.stepContainer}>
             <Text style={styles.title}>Elige tu Pato</Text>
             <Text style={styles.subtitle}>
-              Tu avatar personal para el feed. Puedes cambiarlo cuando quieras.
+              Tu avatar personal con el que publicarás y reaccionarás en Patio.
             </Text>
 
             {/* Live Preview Card */}
-            <View style={styles.avatarPreviewCard}>
-              <View style={[styles.previewAvatarCircle, { backgroundColor: currentAvatar.bgColor }]}>
-                <Text style={styles.previewAvatarEmoji}>{currentAvatar.emoji}</Text>
+            <View style={styles.avatarPreview}>
+              <View style={[styles.avatarCircleLg, { backgroundColor: currentAvatar.bgColor }]}>
+                <Text style={styles.avatarEmojiLg}>{currentAvatar.emoji}</Text>
               </View>
-              <View style={styles.previewInfo}>
-                <Text style={styles.previewName}>{currentAvatar.name}</Text>
-                <Text style={styles.previewTagline}>"{currentAvatar.tagline}"</Text>
-                <Text style={styles.previewHandle}>@{alias} • {currentCampus.name}</Text>
+              <View style={styles.previewMeta}>
+                <Text style={styles.previewTitle}>{currentAvatar.name}</Text>
+                <Text style={styles.previewSubtitle}>@{alias} • {currentCampus.name}</Text>
+                <Text style={styles.previewDesc}>"{currentAvatar.tagline}"</Text>
               </View>
             </View>
 
-            {/* Avatars Grid */}
-            <Text style={[styles.sectionTitle, { marginTop: THEME.spacing.md }]}>AVATARES DISPONIBLES</Text>
+            <Text style={[styles.sectionLabel, { marginTop: 16 }]}>GALERÍA DE PATOS</Text>
             <View style={styles.avatarGrid}>
               {DUCK_AVATARS.map((av) => {
                 const isSelected = av.id === selectedAvatarId;
@@ -226,17 +223,22 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
                     key={av.id}
                     onPress={() => setSelectedAvatarId(av.id)}
                     style={[
-                      styles.avatarGridItem,
-                      isSelected && styles.avatarGridItemSelected,
+                      styles.avatarOption,
+                      isSelected && styles.avatarOptionSelected,
                     ]}
                     activeOpacity={0.7}
                   >
-                    <View style={[styles.avatarIconCircle, { backgroundColor: av.bgColor }]}>
-                      <Text style={styles.avatarIconEmoji}>{av.emoji}</Text>
+                    <View style={[styles.avatarOptionCircle, { backgroundColor: av.bgColor }]}>
+                      <Text style={styles.avatarOptionEmoji}>{av.emoji}</Text>
                     </View>
-                    <Text style={[styles.avatarItemName, isSelected && { color: THEME.colors.primary, fontWeight: '700' }]} numberOfLines={1}>
-                      {av.name}
-                    </Text>
+                    <View style={styles.avatarOptionInfo}>
+                      <Text style={[styles.avatarOptionName, isSelected && styles.avatarOptionNameSelected]} numberOfLines={1}>
+                        {av.name}
+                      </Text>
+                      <Text style={styles.avatarOptionTagline} numberOfLines={1}>
+                        {av.tagline}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                 );
               })}
@@ -244,73 +246,65 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
           </View>
         )}
 
-        {/* STEP 4: CARNET DE PATIO */}
+        {/* STEP 4: CARNET DE ACCESO */}
         {step === 4 && (
           <View style={styles.stepContainer}>
-            <Text style={styles.title}>¡Todo listo!</Text>
+            <Text style={styles.title}>¡Credencial lista!</Text>
             <Text style={styles.subtitle}>
-              Esta es tu credencial para entrar a Patio. Respeta las normas de la comunidad y disfruta de la conversación.
+              Esta es tu tarjeta de estudiante en Patio. Disfruta de la conversación con buen rollo.
             </Text>
 
-            {/* ID Card */}
-            <View style={styles.idCard}>
-              <View style={styles.idCardHeader}>
-                <View style={styles.idBrandRow}>
-                  <Image
-                    source={require('../../assets/icon.png')}
-                    style={styles.idLogoIcon}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.idBrandTitle}>PATIO</Text>
+            <View style={styles.cardPass}>
+              <View style={styles.cardPassHeader}>
+                <View style={styles.cardPassBrand}>
+                  <Image source={require('../../assets/icon.png')} style={styles.cardPassLogo} resizeMode="contain" />
+                  <Text style={styles.cardPassBrandName}>PATIO</Text>
                 </View>
-                <View style={[styles.idCampusBadge, { backgroundColor: currentCampus.color }]}>
-                  <Text style={styles.idCampusBadgeText}>{currentCampus.name}</Text>
+                <View style={[styles.cardPassCampus, { backgroundColor: currentCampus.color }]}>
+                  <Text style={styles.cardPassCampusText}>{currentCampus.name}</Text>
                 </View>
               </View>
 
-              <View style={styles.idBody}>
-                <View style={[styles.idAvatarWrap, { backgroundColor: currentAvatar.bgColor }]}>
-                  <Text style={styles.idAvatarEmoji}>{currentAvatar.emoji}</Text>
+              <View style={styles.cardPassBody}>
+                <View style={[styles.cardPassAvatar, { backgroundColor: currentAvatar.bgColor }]}>
+                  <Text style={styles.cardPassAvatarEmoji}>{currentAvatar.emoji}</Text>
                 </View>
-                <View style={styles.idDetails}>
-                  <Text style={styles.idAlias}>@{alias}</Text>
-                  <Text style={styles.idFaculty} numberOfLines={2}>{selectedFaculty}</Text>
-                  <Text style={styles.idRole}>Estudiante Verificado</Text>
+                <View style={styles.cardPassDetails}>
+                  <Text style={styles.cardPassAlias}>@{alias}</Text>
+                  <Text style={styles.cardPassRole}>{currentAvatar.name}</Text>
+                  <Text style={styles.cardPassFaculty} numberOfLines={2}>{selectedFaculty}</Text>
                 </View>
               </View>
 
-              <View style={styles.idFooter}>
-                <View style={styles.idRuleRow}>
-                  <Ionicons name="sparkles" size={14} color={THEME.colors.primary} />
-                  <Text style={styles.idRuleText}>Hermana oficial de Zaguán Granada</Text>
-                </View>
+              <View style={styles.cardPassFooter}>
+                <Text style={styles.cardPassFooterText}>Hermana de la plataforma Zaguán Granada</Text>
               </View>
             </View>
 
-            <View style={styles.rulesNote}>
-              <Text style={styles.rulesNoteTitle}>Normas del Patio:</Text>
-              <Text style={styles.rulesNoteText}>
+            <View style={styles.guidelinesBox}>
+              <Text style={styles.guidelinesHeading}>Normas del Patio:</Text>
+              <Text style={styles.guidelinesBody}>
+                • Respeto y buen rollo con toda la comunidad.{'\n'}
                 • Cero insultos, doxxing o acoso.{'\n'}
-                • Los posts con múltiples denuncias se ocultan automáticamente.{'\n'}
-                • Comparte lo que ocurre en tu facultad con buen rollo.
+                • Auto-hide automático para posts con 3 denuncias.
               </Text>
             </View>
           </View>
         )}
       </ScrollView>
 
-      {/* Sticky Bottom Action Button */}
+      {/* Sticky Bottom Action */}
       <View style={styles.bottomBar}>
         <TouchableOpacity
-          style={[styles.primaryButton, (!alias.trim() && step === 1) && styles.primaryButtonDisabled]}
+          style={[styles.actionBtn, (!alias.trim() && step === 1) && styles.actionBtnDisabled]}
           onPress={handleNext}
           disabled={!alias.trim() && step === 1}
           activeOpacity={0.8}
         >
-          <Text style={styles.primaryButtonText}>
+          <Text style={styles.actionBtnText}>
             {step === 4 ? 'Entrar al Patio 🦆' : 'Continuar'}
           </Text>
-          <Ionicons name={step === 4 ? 'arrow-forward-circle' : 'arrow-forward'} size={20} color={THEME.colors.white} />
+          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -320,382 +314,388 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: THEME.colors.background,
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: THEME.spacing.md,
-    paddingVertical: THEME.spacing.sm,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: THEME.radius.full,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: THEME.colors.card,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
+    backgroundColor: '#F1F5F9',
   },
   backBtnPlaceholder: {
-    width: 40,
+    width: 36,
   },
-  progressContainer: {
+  stepsWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
-  progressDot: {
-    width: 24,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: THEME.colors.border,
+  stepLine: {
+    width: 20,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E2E8F0',
   },
-  progressDotActive: {
+  stepLineActive: {
     backgroundColor: THEME.colors.primarySoft,
   },
-  progressDotCurrent: {
+  stepLineCurrent: {
     backgroundColor: THEME.colors.primary,
-    width: 32,
+    width: 28,
   },
   scrollContent: {
-    paddingHorizontal: THEME.spacing.lg,
-    paddingBottom: 100,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 110,
   },
   stepContainer: {
-    paddingTop: THEME.spacing.md,
+    flex: 1,
   },
   heroBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: THEME.radius.lg,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: THEME.colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: THEME.spacing.md,
-    alignSelf: 'flex-start',
+    marginBottom: 16,
   },
-  heroEmoji: {
-    fontSize: 32,
+  heroBadgeEmoji: {
+    fontSize: 28,
   },
   title: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: THEME.colors.text,
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#0F172A',
     letterSpacing: -0.5,
-    marginBottom: THEME.spacing.xs,
+    marginBottom: 6,
   },
   subtitle: {
-    fontSize: 15,
-    color: THEME.colors.textSecondary,
-    lineHeight: 22,
-    marginBottom: THEME.spacing.xl,
+    fontSize: 14,
+    color: '#64748B',
+    lineHeight: 21,
+    marginBottom: 24,
   },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.colors.textSecondary,
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#94A3B8',
     letterSpacing: 0.8,
-    marginBottom: THEME.spacing.sm,
+    marginBottom: 10,
   },
   inputCard: {
-    backgroundColor: THEME.colors.card,
+    backgroundColor: '#FFFFFF',
     borderRadius: THEME.radius.lg,
-    padding: THEME.spacing.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    marginBottom: THEME.spacing.lg,
-    ...THEME.shadows.soft,
+    padding: 18,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
+    ...THEME.shadows.subtle,
   },
   inputLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: THEME.colors.textSecondary,
-    marginBottom: THEME.spacing.xs,
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.6,
+    marginBottom: 8,
   },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: THEME.colors.background,
+    backgroundColor: '#F8FAFC',
     borderRadius: THEME.radius.md,
-    paddingHorizontal: THEME.spacing.md,
+    paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: THEME.colors.border,
+    borderColor: '#E2E8F0',
   },
   inputPrefix: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '800',
     color: THEME.colors.primary,
     marginRight: 4,
   },
   textInput: {
     flex: 1,
     height: 48,
-    fontSize: 17,
-    fontWeight: '600',
-    color: THEME.colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
   },
   randomBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: THEME.spacing.md,
-    paddingVertical: THEME.spacing.xs,
     gap: 6,
+    marginTop: 14,
+    paddingVertical: 4,
   },
   randomBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
     color: THEME.colors.primary,
   },
-  privacyBanner: {
+  noticeBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     backgroundColor: '#F0FDF4',
-    padding: THEME.spacing.md,
+    padding: 12,
     borderRadius: THEME.radius.md,
     borderWidth: 1,
     borderColor: '#DCFCE7',
   },
-  privacyText: {
+  noticeText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 12,
     color: '#166534',
-    lineHeight: 18,
+    lineHeight: 16,
   },
-  campusPillsList: {
+  campusPills: {
     gap: 8,
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   campusPill: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: THEME.radius.full,
-    backgroundColor: THEME.colors.card,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
   },
   campusPillText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: THEME.colors.textSecondary,
-  },
-  campusPillTextSelected: {
-    color: THEME.colors.white,
+    fontSize: 13,
     fontWeight: '700',
+    color: '#475569',
   },
   facultyList: {
     gap: 8,
   },
-  facultyCard: {
+  facultyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: THEME.colors.card,
+    backgroundColor: '#FFFFFF',
     padding: 14,
     borderRadius: THEME.radius.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
     gap: 12,
   },
   facultyIndicator: {
-    width: 6,
-    height: 24,
-    borderRadius: 3,
+    width: 4,
+    height: 22,
+    borderRadius: 2,
   },
-  facultyText: {
+  facultyName: {
     flex: 1,
-    fontSize: 14,
-    color: THEME.colors.textSecondary,
+    fontSize: 13,
+    color: '#475569',
   },
-  avatarPreviewCard: {
+  avatarPreview: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: THEME.colors.card,
-    borderRadius: THEME.radius.lg,
-    padding: THEME.spacing.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
     gap: 16,
-    marginBottom: THEME.spacing.md,
-    ...THEME.shadows.soft,
+    backgroundColor: '#FFFFFF',
+    padding: 16,
+    borderRadius: THEME.radius.xl,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
+    ...THEME.shadows.subtle,
   },
-  previewAvatarCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  avatarCircleLg: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  previewAvatarEmoji: {
+  avatarEmojiLg: {
     fontSize: 32,
   },
-  previewInfo: {
+  previewMeta: {
     flex: 1,
   },
-  previewName: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: THEME.colors.text,
+  previewTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
   },
-  previewTagline: {
-    fontSize: 13,
-    fontStyle: 'italic',
-    color: THEME.colors.textSecondary,
-    marginVertical: 2,
-  },
-  previewHandle: {
+  previewSubtitle: {
     fontSize: 12,
+    fontWeight: '700',
     color: THEME.colors.primary,
-    fontWeight: '600',
+    marginTop: 2,
+  },
+  previewDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    fontStyle: 'italic',
   },
   avatarGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
     justifyContent: 'space-between',
   },
-  avatarGridItem: {
-    width: (width - THEME.spacing.lg * 2 - 10) / 2,
-    backgroundColor: THEME.colors.card,
-    borderRadius: THEME.radius.md,
-    padding: 12,
-    borderWidth: 1.5,
-    borderColor: THEME.colors.border,
+  avatarOption: {
+    width: (width - 40 - 8) / 2,
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    padding: 10,
+    borderRadius: THEME.radius.lg,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
   },
-  avatarGridItemSelected: {
+  avatarOptionSelected: {
     borderColor: THEME.colors.primary,
     backgroundColor: THEME.colors.primaryLight,
   },
-  avatarIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  avatarOptionCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarIconEmoji: {
-    fontSize: 24,
+  avatarOptionEmoji: {
+    fontSize: 18,
   },
-  avatarItemName: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: THEME.colors.textSecondary,
-    textAlign: 'center',
+  avatarOptionInfo: {
+    flex: 1,
   },
-  idCard: {
-    backgroundColor: THEME.colors.card,
+  avatarOptionName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  avatarOptionNameSelected: {
+    color: THEME.colors.primary,
+  },
+  avatarOptionTagline: {
+    fontSize: 10,
+    color: '#94A3B8',
+    marginTop: 1,
+  },
+  cardPass: {
+    backgroundColor: '#FFFFFF',
     borderRadius: THEME.radius.xl,
-    padding: THEME.spacing.lg,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    marginBottom: THEME.spacing.lg,
+    padding: 20,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
     ...THEME.shadows.medium,
   },
-  idCardHeader: {
+  cardPassHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingBottom: THEME.spacing.md,
+    paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.borderSubtle,
+    borderBottomColor: '#F1F5F9',
   },
-  idBrandRow: {
+  cardPassBrand: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  idLogoIcon: {
+  cardPassLogo: {
     width: 24,
     height: 24,
     borderRadius: 6,
   },
-  idBrandTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+  cardPassBrandName: {
+    fontSize: 14,
+    fontWeight: '900',
     color: THEME.colors.primary,
-    letterSpacing: 1,
+    letterSpacing: 0.5,
   },
-  idCampusBadge: {
+  cardPassCampus: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: THEME.radius.full,
   },
-  idCampusBadgeText: {
+  cardPassCampusText: {
     fontSize: 11,
     fontWeight: '700',
-    color: THEME.colors.white,
+    color: '#FFFFFF',
   },
-  idBody: {
+  cardPassBody: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: THEME.spacing.lg,
+    paddingVertical: 18,
     gap: 16,
   },
-  idAvatarWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  cardPassAvatar: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  idAvatarEmoji: {
-    fontSize: 38,
+  cardPassAvatarEmoji: {
+    fontSize: 30,
   },
-  idDetails: {
+  cardPassDetails: {
     flex: 1,
   },
-  idAlias: {
-    fontSize: 20,
+  cardPassAlias: {
+    fontSize: 18,
     fontWeight: '800',
-    color: THEME.colors.text,
+    color: '#0F172A',
   },
-  idFaculty: {
-    fontSize: 13,
-    color: THEME.colors.textSecondary,
-    marginVertical: 4,
-  },
-  idRole: {
-    fontSize: 11,
+  cardPassRole: {
+    fontSize: 12,
     fontWeight: '700',
     color: THEME.colors.primary,
-    textTransform: 'uppercase',
+    marginTop: 2,
   },
-  idFooter: {
-    paddingTop: THEME.spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: THEME.colors.borderSubtle,
-  },
-  idRuleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  idRuleText: {
+  cardPassFaculty: {
     fontSize: 12,
-    fontWeight: '600',
-    color: THEME.colors.textSecondary,
+    color: '#64748B',
+    marginTop: 2,
+    lineHeight: 16,
   },
-  rulesNote: {
-    backgroundColor: THEME.colors.card,
+  cardPassFooter: {
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F8FAFC',
+  },
+  cardPassFooterText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
+  guidelinesBox: {
+    backgroundColor: '#FFFFFF',
     borderRadius: THEME.radius.md,
     padding: 14,
     borderWidth: 1,
-    borderColor: THEME.colors.border,
+    borderColor: '#E2E8F0',
   },
-  rulesNoteTitle: {
-    fontSize: 13,
+  guidelinesHeading: {
+    fontSize: 12,
     fontWeight: '700',
-    color: THEME.colors.text,
+    color: '#0F172A',
     marginBottom: 4,
   },
-  rulesNoteText: {
+  guidelinesBody: {
     fontSize: 12,
-    color: THEME.colors.textSecondary,
+    color: '#64748B',
     lineHeight: 18,
   },
   bottomBar: {
@@ -703,28 +703,27 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: THEME.colors.card,
-    paddingHorizontal: THEME.spacing.lg,
-    paddingVertical: THEME.spacing.md,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: THEME.colors.border,
-    ...THEME.shadows.medium,
+    borderTopColor: '#E2E8F0',
   },
-  primaryButton: {
+  actionBtn: {
     backgroundColor: THEME.colors.primary,
-    height: 52,
+    height: 50,
     borderRadius: THEME.radius.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  primaryButtonDisabled: {
+  actionBtnDisabled: {
     opacity: 0.5,
   },
-  primaryButtonText: {
+  actionBtnText: {
     fontSize: 16,
     fontWeight: '700',
-    color: THEME.colors.white,
+    color: '#FFFFFF',
   },
 });

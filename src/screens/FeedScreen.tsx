@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,123 +8,184 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
+  Modal,
+  TextInput,
+  ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '../theme/theme';
 import { useProfile } from '../context/ProfileContext';
 import { CAMPUSES } from '../constants/campuses';
+import { BurstPost, BurstBgTheme } from '../types';
+import { BurstPostCard } from '../components/BurstPostCard';
+import { UGR_LIBRARIES, getTotalDucksInLibraries } from '../constants/libraries';
 import { DUCK_AVATARS } from '../constants/avatars';
-
-interface Post {
-  id: string;
-  authorAlias: string;
-  authorAvatarId: string;
-  campusId: string;
-  faculty: string;
-  content: string;
-  timeAgo: string;
-  votes: number;
-  commentsCount: number;
-  reportsCount: number;
-  isReportedByMe?: boolean;
-}
-
-const INITIAL_POSTS: Post[] = [
-  {
-    id: '1',
-    authorAlias: 'PatoNocturno42',
-    authorAvatarId: 'pato-fiestero',
-    campusId: 'fuentenueva',
-    faculty: 'Facultad de Ciencias',
-    content: '¿Alguien sabe por qué la biblioteca de Ciencias tenía cola hoy a las 8:15? Se supone que las clases acaban de empezar 😭🦆',
-    timeAgo: 'hace 12m',
-    votes: 34,
-    commentsCount: 9,
-    reportsCount: 0,
-  },
-  {
-    id: '2',
-    authorAlias: 'PatitoFilosofico99',
-    authorAvatarId: 'pato-zen',
-    campusId: 'cartuja',
-    faculty: 'Facultad de Filosofía y Letras',
-    content: 'Subir la cuesta de Cartuja a las 8:30 con niebla granadina debería convalidar 6 créditos ECTS de senderismo extremo.',
-    timeAgo: 'hace 45m',
-    votes: 112,
-    commentsCount: 23,
-    reportsCount: 0,
-  },
-  {
-    id: '3',
-    authorAlias: 'PatoCafetero11',
-    authorAvatarId: 'pato-cafetero',
-    campusId: 'centro',
-    faculty: 'Facultad de Derecho',
-    content: 'El café del bar de Derecho sigue siendo el salvavidas oficial de la carrera. ¿Opiniones?',
-    timeAgo: 'hace 2h',
-    votes: 67,
-    commentsCount: 15,
-    reportsCount: 0,
-  },
-  {
-    id: '4',
-    authorAlias: 'CuackGranadino77',
-    authorAvatarId: 'pato-incognito',
-    campusId: 'aynadamar',
-    faculty: 'ETSIIT',
-    content: 'Dicen que han visto a un pato de verdad cruzando las vías del metro en Méndez Núñez. ¿Es una señal divina de Patio? 🦆',
-    timeAgo: 'hace 3h',
-    votes: 89,
-    commentsCount: 18,
-    reportsCount: 0,
-  },
-];
+import { RadarScreen } from './RadarScreen';
+import {
+  subscribeToPatioPosts,
+  reactToPost,
+  votePoll,
+  reportPost,
+  createPost,
+} from '../services/postsService';
+import { subscribeToLibraries } from '../services/librariesService';
 
 export const FeedScreen: React.FC = () => {
-  const { profile, resetProfile } = useProfile();
-  const [selectedCampusFilter, setSelectedCampusFilter] = useState<string>('all');
-  const [posts, setPosts] = useState<Post[]>(INITIAL_POSTS);
+  const { profile } = useProfile();
+  const [selectedCampus, setSelectedCampus] = useState<string>('all');
+  const [posts, setPosts] = useState<BurstPost[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [libraries, setLibraries] = useState(UGR_LIBRARIES);
 
-  const currentAvatar = DUCK_AVATARS.find((a) => a.id === profile?.avatarId) || DUCK_AVATARS[0];
+  // Modals
+  const [showRadarModal, setShowRadarModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
-  const handleVote = (postId: string, delta: number) => {
-    setPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, votes: p.votes + delta } : p))
+  // New post state
+  const [newPostContent, setNewPostContent] = useState('');
+  const [newPostTheme, setNewPostTheme] = useState<BurstBgTheme>('purple');
+  const [isPublishing, setIsPublishing] = useState(false);
+
+  // Local vote tracking for UI responsiveness
+  const [votedOptionMap, setVotedOptionMap] = useState<Record<string, string>>({});
+
+  const totalDucks = getTotalDucksInLibraries(libraries);
+  const myAvatar = DUCK_AVATARS.find((a) => a.id === profile?.avatarId) || DUCK_AVATARS[0];
+
+  useEffect(() => {
+    // Sincronización en tiempo real con Cloud Firestore de publicaciones
+    const unsubscribePosts = subscribeToPatioPosts(
+      (realPosts) => {
+        setPosts(realPosts);
+        setLoading(false);
+      },
+      (err) => {
+        console.error('Error fetching Firestore posts:', err);
+        setLoading(false);
+      }
     );
+
+    // Sincronización en tiempo real de aforos de bibliotecas
+    const unsubscribeLibs = subscribeToLibraries((liveLibs) => {
+      setLibraries(liveLibs);
+    });
+
+    return () => {
+      unsubscribePosts();
+      unsubscribeLibs();
+    };
+  }, []);
+
+  const handleReaction = async (postId: string, reactionType: 'cuacks' | 'fire' | 'skull' | 'coffee') => {
+    const post = posts.find((p) => p.id === postId);
+    if (!post) return;
+
+    const already = post.userReactions?.includes(reactionType);
+    const delta = already ? -1 : 1;
+
+    // Optimistic local update
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId) return p;
+        const newReactions = { ...p.reactions, [reactionType]: Math.max(0, p.reactions[reactionType] + delta) };
+        const newUserReactions = already
+          ? (p.userReactions || []).filter((r) => r !== reactionType)
+          : [...(p.userReactions || []), reactionType];
+        return { ...p, reactions: newReactions, userReactions: newUserReactions };
+      })
+    );
+
+    // Sync to Firestore
+    await reactToPost(postId, reactionType, delta);
+  };
+
+  const handleVotePoll = async (postId: string, optionId: string) => {
+    const post = posts.find((p) => p.id === postId);
+    if (!post || !post.poll) return;
+    if (post.poll.userVotedOptionId || votedOptionMap[postId]) return;
+
+    setVotedOptionMap((prev) => ({ ...prev, [postId]: optionId }));
+
+    // Optimistic local update
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId || !p.poll) return p;
+        const updatedOptions = p.poll.options.map((opt) =>
+          opt.id === optionId ? { ...opt, votes: opt.votes + 1 } : opt
+        );
+        return {
+          ...p,
+          poll: {
+            ...p.poll,
+            options: updatedOptions,
+            totalVotes: p.poll.totalVotes + 1,
+            userVotedOptionId: optionId,
+          },
+        };
+      })
+    );
+
+    // Sync to Firestore
+    await votePoll(postId, post.poll, optionId);
   };
 
   const handleReport = (postId: string) => {
     Alert.alert(
       'Denunciar publicación',
-      '¿Quieres denunciar este post por infringir las normas de Patio? (Auto-hide tras 3 denuncias)',
+      '¿Deseas reportar este contenido? Tras 3 denuncias de la comunidad se oculta automáticamente.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
           text: 'Denunciar',
           style: 'destructive',
-          onPress: () => {
-            setPosts((prev) =>
-              prev
-                .map((p) => {
-                  if (p.id === postId) {
-                    const newCount = p.reportsCount + 1;
-                    if (newCount >= 3) return null; // Auto-hide
-                    return { ...p, reportsCount: newCount, isReportedByMe: true };
-                  }
-                  return p;
-                })
-                .filter(Boolean) as Post[]
-            );
+          onPress: async () => {
+            // Optimistic local hide if close to 3
+            setPosts((prev) => prev.filter((p) => p.id !== postId));
+            await reportPost(postId);
+            Alert.alert('Reporte enviado', 'Gracias por mantener limpio el Patio.');
           },
         },
       ]
     );
   };
 
+  const handleCreateNewPost = async () => {
+    if (!newPostContent.trim()) {
+      Alert.alert('Escribe algo', 'Introduce un mensaje o consulta para tu facultad.');
+      return;
+    }
+
+    setIsPublishing(true);
+    try {
+      await createPost({
+        authorAlias: profile?.alias || 'anon_ugr',
+        authorAvatarId: profile?.avatarId || 'pato-clasico',
+        campusId: profile?.campusId || 'fuentenueva',
+        faculty: profile?.faculty || 'Facultad de Ciencias',
+        content: newPostContent.trim(),
+        bgTheme: newPostTheme,
+        reactions: { cuacks: 1, fire: 0, skull: 0, coffee: 0 },
+        commentsCount: 0,
+        reportsCount: 0,
+      });
+
+      setNewPostContent('');
+      setShowCreateModal(false);
+      Alert.alert('¡Publicado en el Patio! 🦆', 'Tu mensaje ya está visible para toda la comunidad en directo.');
+    } catch (err) {
+      console.error('Error creating post:', err);
+      Alert.alert('Error', 'No se ha podido publicar en la base de datos.');
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
   const filteredPosts = posts.filter((p) => {
-    if (selectedCampusFilter === 'all') return true;
-    return p.campusId === selectedCampusFilter;
+    if (selectedCampus === 'all') return true;
+    return p.campusId === selectedCampus;
   });
 
   return (
@@ -134,56 +195,57 @@ export const FeedScreen: React.FC = () => {
       {/* Top Navbar */}
       <View style={styles.topBar}>
         <View style={styles.brandRow}>
-          <Image
-            source={require('../../assets/icon.png')}
-            style={styles.navLogo}
-            resizeMode="contain"
-          />
-          <Text style={styles.brandTitle}>Patio</Text>
+          <Image source={require('../../assets/icon.png')} style={styles.navLogo} resizeMode="contain" />
+          <View>
+            <Text style={styles.brandTitle}>Patio</Text>
+            <Text style={styles.brandSubtitle}>Granada</Text>
+          </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.profileBadge}
-          onPress={() => {
-            Alert.alert(
-              `@${profile?.alias || 'Anon'}`,
-              `Campus: ${profile?.campusId}\nFacultad: ${profile?.faculty}`,
-              [
-                { text: 'Cerrar', style: 'cancel' },
-                {
-                  text: 'Reiniciar Onboarding (Test)',
-                  style: 'destructive',
-                  onPress: resetProfile,
-                },
-              ]
-            );
-          }}
-        >
-          <View style={[styles.avatarMini, { backgroundColor: currentAvatar.bgColor }]}>
-            <Text style={styles.avatarMiniEmoji}>{currentAvatar.emoji}</Text>
+        <View style={styles.userBadge}>
+          <View style={[styles.avatarMiniWrap, { backgroundColor: myAvatar.bgColor }]}>
+            <Text style={styles.avatarMiniEmoji}>{myAvatar.emoji}</Text>
           </View>
-          <Text style={styles.aliasMini}>@{profile?.alias || 'Pato'}</Text>
-        </TouchableOpacity>
+          <Text style={styles.userAlias}>@{profile?.alias || 'pato'}</Text>
+        </View>
       </View>
 
-      {/* Campus Selector Bar */}
+      {/* Live Pulse Bar -> Opens Radar Modal */}
+      <TouchableOpacity
+        style={styles.radarBanner}
+        onPress={() => setShowRadarModal(true)}
+        activeOpacity={0.75}
+      >
+        <View style={styles.radarBannerLeft}>
+          <Text style={styles.radarIcon}>🦆</Text>
+          <Text style={styles.radarBannerText}>
+            <Text style={{ fontWeight: '800', color: THEME.colors.primary }}>{totalDucks} patos</Text> en salas UGR ahora
+          </Text>
+        </View>
+        <View style={styles.radarBannerLink}>
+          <Text style={styles.radarBannerLinkText}>Ver aforos</Text>
+          <Ionicons name="chevron-forward" size={14} color={THEME.colors.primary} />
+        </View>
+      </TouchableOpacity>
+
+      {/* Campus Selector */}
       <View style={styles.filterSection}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           <TouchableOpacity
-            onPress={() => setSelectedCampusFilter('all')}
-            style={[styles.filterChip, selectedCampusFilter === 'all' && styles.filterChipActive]}
+            onPress={() => setSelectedCampus('all')}
+            style={[styles.filterChip, selectedCampus === 'all' && styles.filterChipActive]}
           >
-            <Text style={[styles.filterChipText, selectedCampusFilter === 'all' && styles.filterChipTextActive]}>
-              🔥 Todo Granada
+            <Text style={[styles.filterChipText, selectedCampus === 'all' && styles.filterChipTextActive]}>
+              🔥 Todo el Patio
             </Text>
           </TouchableOpacity>
 
           {CAMPUSES.map((c) => {
-            const isSelected = selectedCampusFilter === c.id;
+            const isSelected = selectedCampus === c.id;
             return (
               <TouchableOpacity
                 key={c.id}
-                onPress={() => setSelectedCampusFilter(c.id)}
+                onPress={() => setSelectedCampus(c.id)}
                 style={[
                   styles.filterChip,
                   isSelected && { backgroundColor: c.color, borderColor: c.color },
@@ -198,82 +260,165 @@ export const FeedScreen: React.FC = () => {
         </ScrollView>
       </View>
 
-      {/* Feed List */}
-      <ScrollView contentContainerStyle={styles.feedContent} showsVerticalScrollIndicator={false}>
-        {filteredPosts.map((post) => {
-          const authorAvatar = DUCK_AVATARS.find((a) => a.id === post.authorAvatarId) || DUCK_AVATARS[0];
-          const postCampus = CAMPUSES.find((c) => c.id === post.campusId);
-
-          return (
-            <View key={post.id} style={styles.postCard}>
-              {/* Post Header */}
-              <View style={styles.postHeader}>
-                <View style={[styles.postAvatar, { backgroundColor: authorAvatar.bgColor }]}>
-                  <Text style={styles.postAvatarEmoji}>{authorAvatar.emoji}</Text>
-                </View>
-
-                <View style={styles.postMeta}>
-                  <View style={styles.postAuthorRow}>
-                    <Text style={styles.postAuthor}>@{post.authorAlias}</Text>
-                    <Text style={styles.postDot}>•</Text>
-                    <Text style={styles.postTime}>{post.timeAgo}</Text>
-                  </View>
-                  <Text style={styles.postFaculty} numberOfLines={1}>
-                    {post.faculty}
-                  </Text>
-                </View>
-
-                {postCampus && (
-                  <View style={[styles.postCampusBadge, { backgroundColor: postCampus.color + '15' }]}>
-                    <Text style={[styles.postCampusBadgeText, { color: postCampus.color }]}>
-                      {postCampus.name}
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              {/* Content */}
-              <Text style={styles.postContent}>{post.content}</Text>
-
-              {/* Actions & Moderation */}
-              <View style={styles.postFooter}>
-                {/* Votes / Cuacks */}
-                <View style={styles.votesContainer}>
-                  <TouchableOpacity onPress={() => handleVote(post.id, 1)} style={styles.voteBtn}>
-                    <Ionicons name="arrow-up" size={18} color={THEME.colors.primary} />
-                  </TouchableOpacity>
-                  <Text style={styles.votesCount}>{post.votes}</Text>
-                  <TouchableOpacity onPress={() => handleVote(post.id, -1)} style={styles.voteBtn}>
-                    <Ionicons name="arrow-down" size={18} color={THEME.colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.rightActions}>
-                  {/* Comments */}
-                  <TouchableOpacity style={styles.actionBtn}>
-                    <Ionicons name="chatbubble-outline" size={17} color={THEME.colors.textSecondary} />
-                    <Text style={styles.actionText}>{post.commentsCount}</Text>
-                  </TouchableOpacity>
-
-                  {/* Auto-Hide / Report */}
-                  <TouchableOpacity onPress={() => handleReport(post.id)} style={styles.actionBtn}>
-                    <Ionicons name="flag-outline" size={16} color={THEME.colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
-              </View>
+      {/* Feed Stream from Cloud Firestore */}
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={THEME.colors.primary} />
+          <Text style={styles.loadingText}>Conectando con el Patio de Granada...</Text>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.feedContent} showsVerticalScrollIndicator={false}>
+          {filteredPosts.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyEmoji}>🦆</Text>
+              <Text style={styles.emptyTitle}>El Patio está tranquilo</Text>
+              <Text style={styles.emptySubtitle}>Sé el primero en romper el hielo con una ráfaga o pregunta.</Text>
             </View>
-          );
-        })}
-      </ScrollView>
+          ) : (
+            filteredPosts.map((post) => (
+              <BurstPostCard
+                key={post.id}
+                post={{
+                  ...post,
+                  poll: post.poll
+                    ? {
+                        ...post.poll,
+                        userVotedOptionId: post.poll.userVotedOptionId || votedOptionMap[post.id],
+                      }
+                    : undefined,
+                }}
+                onReact={handleReaction}
+                onVotePoll={handleVotePoll}
+                onReport={handleReport}
+              />
+            ))
+          )}
+        </ScrollView>
+      )}
 
-      {/* Floating Action Button (New Post) */}
+      {/* Floating Action Button */}
       <TouchableOpacity
         style={styles.fab}
         activeOpacity={0.85}
-        onPress={() => Alert.alert('Nuevo Cuack 🦆', 'El modal de creación de post se añadirá en el siguiente módulo.')}
+        onPress={() => setShowCreateModal(true)}
       >
-        <Ionicons name="add" size={28} color={THEME.colors.white} />
+        <Ionicons name="add" size={26} color={THEME.colors.white} />
       </TouchableOpacity>
+
+      {/* UGR LIBRARY OCCUPANCY RADAR MODAL */}
+      <Modal
+        visible={showRadarModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowRadarModal(false)}
+      >
+        <View style={styles.radarModalContainer}>
+          <View style={styles.radarModalHeader}>
+            <Text style={styles.radarModalTitle}>Aforos Bibliotecas UGR</Text>
+            <TouchableOpacity
+              onPress={() => setShowRadarModal(false)}
+              style={styles.radarModalCloseBtn}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <Ionicons name="close" size={22} color="#0F172A" />
+            </TouchableOpacity>
+          </View>
+          <RadarScreen />
+        </View>
+      </Modal>
+
+      {/* CREATE NEW POST MODAL */}
+      <Modal
+        visible={showCreateModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowCreateModal(false)}
+      >
+        <SafeAreaView style={styles.createModalSafe}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={styles.createModalContainer}
+          >
+            <View style={styles.createModalHeader}>
+              <TouchableOpacity
+                onPress={() => setShowCreateModal(false)}
+                style={styles.createCancelBtn}
+              >
+                <Text style={styles.createCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+
+              <Text style={styles.createModalTitle}>Nuevo Cuack 🦆</Text>
+
+              <TouchableOpacity
+                style={[styles.createPublishBtn, (!newPostContent.trim() || isPublishing) && styles.createPublishBtnDisabled]}
+                onPress={handleCreateNewPost}
+                disabled={!newPostContent.trim() || isPublishing}
+              >
+                {isPublishing ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.createPublishText}>Soltar</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.createBody}>
+              {/* Color Theme Selector */}
+              <Text style={styles.createThemeLabel}>ATMÓSFERA DE COLOR</Text>
+              <View style={styles.themeChipsRow}>
+                {(['purple', 'amber', 'crimson', 'emerald', 'blue'] as BurstBgTheme[]).map((t) => (
+                  <TouchableOpacity
+                    key={t}
+                    onPress={() => setNewPostTheme(t)}
+                    style={[
+                      styles.themeChip,
+                      {
+                        backgroundColor:
+                          t === 'purple' ? '#FAF5FF' :
+                          t === 'amber' ? '#FFFBEB' :
+                          t === 'crimson' ? '#FFF1F2' :
+                          t === 'emerald' ? '#ECFDF5' : '#EFF6FF',
+                        borderColor:
+                          t === 'purple' ? '#7C3AED' :
+                          t === 'amber' ? '#D97706' :
+                          t === 'crimson' ? '#A71930' :
+                          t === 'emerald' ? '#059669' : '#2563EB',
+                        borderWidth: newPostTheme === t ? 2.5 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.themeChipText, { color: '#0F172A' }]}>
+                      {t === 'purple' ? '🟣 Cartuja' :
+                       t === 'amber' ? '🟡 Salseo' :
+                       t === 'crimson' ? '🔴 Patio' :
+                       t === 'emerald' ? '🟢 Ciencias' : '🔵 Tech'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Text Area */}
+              <TextInput
+                style={styles.createTextInput}
+                placeholder="¿Qué se cuece en tu facultad? Escribe sin filtro (anónimo)..."
+                placeholderTextColor="#94A3B8"
+                multiline
+                value={newPostContent}
+                onChangeText={setNewPostContent}
+                maxLength={280}
+                autoFocus
+              />
+
+              <View style={styles.createFooter}>
+                <Text style={styles.charCount}>{newPostContent.length}/280</Text>
+                <Text style={styles.createAuthorNotice}>
+                  Publicando como <Text style={{ fontWeight: '800', color: THEME.colors.primary }}>@{profile?.alias || 'pato'}</Text>
+                </Text>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -281,22 +426,22 @@ export const FeedScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: THEME.colors.background,
+    backgroundColor: '#F8FAFC',
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: THEME.spacing.lg,
-    paddingVertical: THEME.spacing.sm,
-    backgroundColor: THEME.colors.card,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
+    borderBottomColor: '#E2E8F0',
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   navLogo: {
     width: 28,
@@ -304,191 +449,268 @@ const styles = StyleSheet.create({
     borderRadius: 7,
   },
   brandTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '900',
     color: THEME.colors.primary,
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
+    lineHeight: 20,
   },
-  profileBadge: {
+  brandSubtitle: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#94A3B8',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  userBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: THEME.colors.background,
+    gap: 7,
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: THEME.radius.full,
     borderWidth: 1,
-    borderColor: THEME.colors.border,
-    gap: 6,
+    borderColor: '#E2E8F0',
   },
-  avatarMini: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+  avatarMiniWrap: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarMiniEmoji: {
-    fontSize: 12,
+    fontSize: 11,
   },
-  aliasMini: {
+  userAlias: {
     fontSize: 12,
     fontWeight: '700',
-    color: THEME.colors.text,
+    color: '#0F172A',
   },
-  filterSection: {
-    backgroundColor: THEME.colors.card,
-    paddingVertical: THEME.spacing.xs,
+  radarBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFF1F2',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.borderSubtle,
+    borderBottomColor: '#FECDD3',
   },
-  filterScroll: {
-    paddingHorizontal: THEME.spacing.lg,
+  radarBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
-  filterChip: {
-    paddingHorizontal: 14,
+  radarIcon: {
+    fontSize: 15,
+  },
+  radarBannerText: {
+    fontSize: 13,
+    color: '#0F172A',
+  },
+  radarBannerLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  radarBannerLinkText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: THEME.colors.primary,
+  },
+  filterSection: {
+    backgroundColor: '#FFFFFF',
     paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  filterScroll: {
+    paddingHorizontal: 20,
+    gap: 6,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: THEME.radius.full,
-    backgroundColor: THEME.colors.background,
+    backgroundColor: '#F1F5F9',
     borderWidth: 1,
-    borderColor: THEME.colors.border,
+    borderColor: '#E2E8F0',
   },
   filterChipActive: {
     backgroundColor: THEME.colors.primary,
     borderColor: THEME.colors.primary,
   },
   filterChipText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
-    color: THEME.colors.textSecondary,
+    color: '#64748B',
   },
   filterChipTextActive: {
-    color: THEME.colors.white,
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   feedContent: {
-    padding: THEME.spacing.md,
-    gap: 12,
+    padding: 16,
     paddingBottom: 90,
   },
-  postCard: {
-    backgroundColor: THEME.colors.card,
-    borderRadius: THEME.radius.lg,
-    padding: THEME.spacing.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    ...THEME.shadows.subtle,
-  },
-  postHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: THEME.spacing.sm,
-    gap: 10,
-  },
-  postAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  loadingContainer: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 12,
+    paddingVertical: 80,
   },
-  postAvatarEmoji: {
-    fontSize: 18,
-  },
-  postMeta: {
-    flex: 1,
-  },
-  postAuthorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  postAuthor: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: THEME.colors.text,
-  },
-  postDot: {
-    fontSize: 12,
-    color: THEME.colors.textMuted,
-  },
-  postTime: {
-    fontSize: 12,
-    color: THEME.colors.textMuted,
-  },
-  postFaculty: {
-    fontSize: 11,
-    color: THEME.colors.textSecondary,
-    marginTop: 1,
-  },
-  postCampusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: THEME.radius.full,
-  },
-  postCampusBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  postContent: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: THEME.colors.text,
-    marginBottom: THEME.spacing.md,
-  },
-  postFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: THEME.spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: THEME.colors.borderSubtle,
-  },
-  votesContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: THEME.colors.background,
-    borderRadius: THEME.radius.full,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    paddingHorizontal: 4,
-  },
-  voteBtn: {
-    padding: 6,
-  },
-  votesCount: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: THEME.colors.text,
-    minWidth: 24,
-    textAlign: 'center',
-  },
-  rightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  actionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    padding: 4,
-  },
-  actionText: {
+  loadingText: {
     fontSize: 13,
     fontWeight: '600',
-    color: THEME.colors.textSecondary,
+    color: '#64748B',
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
+    gap: 8,
+  },
+  emptyEmoji: {
+    fontSize: 40,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    paddingHorizontal: 30,
   },
   fab: {
     position: 'absolute',
     bottom: 24,
     right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: THEME.colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     ...THEME.shadows.medium,
+  },
+  radarModalContainer: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  radarModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  radarModalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  radarModalCloseBtn: {
+    padding: 4,
+  },
+  createModalSafe: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  createModalContainer: {
+    flex: 1,
+  },
+  createModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  createCancelBtn: {
+    padding: 6,
+  },
+  createCancelText: {
+    fontSize: 14,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  createModalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  createPublishBtn: {
+    backgroundColor: THEME.colors.primary,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: THEME.radius.full,
+  },
+  createPublishBtnDisabled: {
+    opacity: 0.4,
+  },
+  createPublishText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  createBody: {
+    padding: 16,
+    flex: 1,
+  },
+  createThemeLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#94A3B8',
+    letterSpacing: 0.6,
+    marginBottom: 8,
+  },
+  themeChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 16,
+  },
+  themeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: THEME.radius.full,
+  },
+  themeChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  createTextInput: {
+    flex: 1,
+    fontSize: 16,
+    lineHeight: 24,
+    color: '#0F172A',
+    textAlignVertical: 'top',
+  },
+  createFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  charCount: {
+    fontSize: 12,
+    color: '#94A3B8',
+  },
+  createAuthorNotice: {
+    fontSize: 12,
+    color: '#64748B',
   },
 });

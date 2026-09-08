@@ -2,7 +2,7 @@
   "expo": {
     "name": "Patio",
     "slug": "patio",
-    "version": "1.0.0-beta",
+    "version": "2.0.0-beta",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,13 +11,14 @@
       "bundleIdentifier": "com.zaguan.patio",
       "googleServicesFile": "./GoogleService-Info.plist"
     },
-
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "@react-native-firebase/app",
-      "@react-native-firebase/auth"
+      "@react-native-firebase/auth",
+      "@react-native-google-signin/google-signin",
+      "expo-apple-authentication"
     ]
   }
 }
