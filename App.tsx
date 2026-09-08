@@ -1,19 +1,40 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { ProfileProvider, useProfile } from './src/context/ProfileContext';
+import { OnboardingScreen } from './src/screens/OnboardingScreen';
+import { FeedScreen } from './src/screens/FeedScreen';
+import { THEME } from './src/theme/theme';
+
+function RootNavigator() {
+  const { profile, loading } = useProfile();
+
+  if (loading) {
+    return (
+      <View style={styles.centerContainer}>
+        <ActivityIndicator size="large" color={THEME.colors.primary} />
+      </View>
+    );
+  }
+
+  if (!profile || !profile.onboardingCompleted) {
+    return <OnboardingScreen />;
+  }
+
+  return <FeedScreen />;
+}
 
 export default function App() {
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <ProfileProvider>
+      <RootNavigator />
+    </ProfileProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  centerContainer: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: THEME.colors.background,
     alignItems: 'center',
     justifyContent: 'center',
   },
