@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,434 +7,704 @@ import {
   StatusBar,
   ScrollView,
   TouchableOpacity,
-  Image,
+  Linking,
   Alert,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, FontAwesome5 } from '@expo/vector-icons';
 import { THEME } from '../theme/theme';
 import { useProfile } from '../context/ProfileContext';
 import { useAuth } from '../context/AuthContext';
 import { DUCK_AVATARS } from '../constants/avatars';
 import { CAMPUSES } from '../constants/campuses';
-import { UGR_LIBRARIES } from '../constants/libraries';
 import { ZaguanAuthModal } from '../components/ZaguanAuthModal';
+import { StudentRegistrationModal } from '../components/StudentRegistrationModal';
+import { StudentLoginModal } from '../components/StudentLoginModal';
 
-interface ProfileScreenProps {
-  onResetOnboarding?: () => void;
-}
+export const ProfileScreen: React.FC = () => {
+  const { profile, saveProfile, logoutUgr } = useProfile();
+  const { currentUser, isLoggedIn, logout } = useAuth();
 
-export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onResetOnboarding }) => {
-  const { profile, resetProfile } = useProfile();
-  const { currentUser, isLoggedIn } = useAuth();
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showRegistrationModal, setShowRegistrationModal] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showChangeDuckModal, setShowChangeDuckModal] = useState(false);
 
+  const isVerified = Boolean(profile?.isUgrVerified);
   const avatar = DUCK_AVATARS.find((a) => a.id === profile?.avatarId) || DUCK_AVATARS[0];
   const campus = CAMPUSES.find((c) => c.id === profile?.campusId) || CAMPUSES[0];
-  const checkedInLibrary = UGR_LIBRARIES.find((l) => l.id === profile?.checkedInLibraryId);
 
-  const handleReset = () => {
+  const handleLogoutUgr = () => {
     Alert.alert(
-      'Reiniciar perfil',
-      '¿Deseas volver al proceso de bienvenida para cambiar tu pato y facultad?',
+      'Cerrar sesión de estudiante',
+      '¿Deseas desvincular tu correo institucional y volver a navegar en Modo Invitado?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Reiniciar',
+          text: 'Volver a Invitado',
           style: 'destructive',
           onPress: async () => {
-            await resetProfile();
-            if (onResetOnboarding) onResetOnboarding();
+            await logoutUgr();
+            Alert.alert('Modo Invitado', 'Has vuelto al modo invitado con visibilidad reducida.');
           },
         },
       ]
     );
   };
 
+  const handleSelectDuck = async (newAvatarId: string) => {
+    await saveProfile({ avatarId: newAvatarId });
+    setShowChangeDuckModal(false);
+  };
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Mi Pato</Text>
-        <TouchableOpacity style={styles.resetBtn} onPress={handleReset} activeOpacity={0.7}>
-          <Ionicons name="refresh-outline" size={15} color={THEME.colors.primary} />
-          <Text style={styles.resetBtnText}>Cambiar Pato</Text>
-        </TouchableOpacity>
-      </View>
-
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Colorful Digital Student Pass */}
-        <View style={styles.passCard}>
-          <View style={styles.passHeader}>
-            <View style={styles.brandGroup}>
-              <Image source={require('../../assets/icon.png')} style={styles.passLogo} resizeMode="contain" />
-              <View>
-                <Text style={styles.passBrand}>PATIO GRANADA</Text>
-                <Text style={styles.passUgr}>Universidad de Granada</Text>
-              </View>
-            </View>
+        {/* Profile Hero (Estructura idéntica a Zaguán) */}
+        <View style={styles.profileHero}>
+          <TouchableOpacity
+            style={[styles.avatarWrapper, { backgroundColor: isVerified ? avatar.bgColor : '#FEF3C7' }]}
+            onPress={() => {
+              if (isVerified) {
+                setShowChangeDuckModal(true);
+              } else {
+                setShowRegistrationModal(true);
+              }
+            }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.avatarEmoji}>{isVerified ? avatar.emoji : '🦆'}</Text>
+          </TouchableOpacity>
 
-            <View style={[styles.campusBadge, { backgroundColor: campus.color }]}>
-              <Text style={styles.campusBadgeText}>{campus.name}</Text>
-            </View>
-          </View>
+          <View style={styles.profileMeta}>
+            <Text style={styles.displayName} numberOfLines={1}>
+              {isVerified ? `@${profile?.alias || 'PatoEstudiante'}` : 'Invitado'}
+            </Text>
 
-          <View style={styles.passBody}>
-            <View style={[styles.avatarCircle, { backgroundColor: avatar.bgColor }]}>
-              <Text style={styles.avatarEmoji}>{avatar.emoji}</Text>
-            </View>
-
-            <View style={styles.passDetails}>
-              <Text style={styles.alias}>@{profile?.alias || 'PatoGranadino'}</Text>
-              <Text style={styles.avatarRole}>{avatar.name}</Text>
-              <Text style={styles.faculty} numberOfLines={2}>
-                {profile?.faculty || 'Facultad UGR'}
+            <View style={[styles.roleBadge, !isVerified && styles.roleBadgeGuest]}>
+              <Text style={[styles.roleBadgeText, !isVerified && styles.roleBadgeTextGuest]}>
+                {isVerified ? 'ESTUDIANTE VERIFICADO' : 'MODO INVITADO'}
               </Text>
             </View>
-          </View>
 
-          {/* Current presence state */}
-          <View style={styles.presenceBox}>
-            <Text style={styles.presenceEmoji}>{checkedInLibrary ? '📍' : '🦆'}</Text>
-            <Text style={styles.presenceText}>
-              {checkedInLibrary ? (
-                <>Estudiando en <Text style={{ fontWeight: '800', color: '#0F172A' }}>{checkedInLibrary.shortName}</Text></>
-              ) : (
-                'Sin check-in activo en bibliotecas'
-              )}
+            <Text style={styles.subMetaText} numberOfLines={1}>
+              {isVerified
+                ? `${campus.name} • ${profile?.faculty || 'Comunidad'}`
+                : 'Comunidad Universitaria • Solo lectura'}
             </Text>
           </View>
+        </View>
 
-          <View style={styles.taglineBox}>
-            <Text style={styles.tagline}>"{avatar.tagline}"</Text>
+        {/* Tarjeta Principal (Igual que la Card de Zaguán) */}
+        <View style={styles.card}>
+          {!isVerified ? (
+            /* SECCIÓN DE INVITADO (Mostrando lo justo) */
+            <View>
+              <View style={styles.guestCardHeader}>
+                <Feather name="shield" size={18} color={THEME.colors.primary} />
+                <Text style={styles.guestCardTitle}>Entra con tu cuenta universitaria</Text>
+              </View>
+
+              <Text style={styles.guestCardDesc}>
+                El Patio es exclusivo para estudiantes universitarios. Valida tu correo institucional para elegir tu pato, lanzar ráfagas, votar en encuestas y conectar en privado.
+              </Text>
+
+              <TouchableOpacity
+                style={styles.primaryBtn}
+                onPress={() => setShowRegistrationModal(true)}
+                activeOpacity={0.85}
+              >
+                <Feather name="user-plus" size={16} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>CREAR CUENTA DE ESTUDIANTE</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.secondaryLoginBtn}
+                onPress={() => setShowLoginModal(true)}
+                activeOpacity={0.85}
+              >
+                <Feather name="log-in" size={16} color={THEME.colors.primary} />
+                <Text style={styles.secondaryLoginBtnText}>YA TENGO CUENTA • INICIAR SESIÓN</Text>
+              </TouchableOpacity>
+
+              <View style={styles.divider} />
+
+              <Text style={styles.sectionLabel}>CUENTA ZAGUÁN (EVENTOS)</Text>
+
+              <TouchableOpacity
+                style={styles.zaguanLinkRow}
+                onPress={() => setShowAuthModal(true)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.zaguanIconCircle, { backgroundColor: isLoggedIn ? '#DCFCE7' : '#FFF1F2' }]}>
+                  <Feather
+                    name={isLoggedIn ? 'check' : 'link'}
+                    size={16}
+                    color={isLoggedIn ? '#166534' : THEME.colors.primary}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.zaguanRowTitle}>
+                    {isLoggedIn ? 'Zaguán Conectado' : 'Conectar cuenta de Zaguán'}
+                  </Text>
+                  <Text style={styles.zaguanRowSubtitle} numberOfLines={1}>
+                    {isLoggedIn
+                      ? currentUser?.email
+                      : 'Sincroniza tus eventos asistidos y quedadas'}
+                  </Text>
+                </View>
+                <Feather name="chevron-right" size={16} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+          ) : (
+            /* SECCIÓN DE USUARIO REGISTRADO */
+            <View>
+              <View style={styles.infoBox}>
+                <Feather name="mail" size={14} color={THEME.colors.textSecondary} />
+                <Text style={styles.infoBoxText} numberOfLines={1}>
+                  {profile?.ugrEmail}
+                </Text>
+                <View style={styles.verifiedTag}>
+                  <Text style={styles.verifiedTagText}>VERIFICADO</Text>
+                </View>
+              </View>
+
+              <Text style={styles.sectionLabel}>TIPO DE CUENTA</Text>
+
+              <View style={[styles.typeOption, styles.typeOptionActive]}>
+                <Feather name="award" size={20} color={THEME.colors.primary} />
+                <View style={styles.typeOptionText}>
+                  <Text style={[styles.typeTitle, styles.typeTitleActive]}>
+                    Estudiante Universitario Verificado
+                  </Text>
+                  <Text style={styles.typeSubtitle}>
+                    {profile?.faculty} • {campus.name}
+                  </Text>
+                </View>
+                <Feather name="check-circle" size={16} color={THEME.colors.primary} />
+              </View>
+
+              <View style={{ marginTop: 12 }}>
+                <TouchableOpacity
+                  style={styles.secondaryActionBtn}
+                  onPress={() => setShowChangeDuckModal(true)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.secondaryActionBtnEmoji}>{avatar.emoji}</Text>
+                  <Text style={styles.secondaryActionBtnText}>Cambiar Avatar ({avatar.name})</Text>
+                  <Feather name="chevron-right" size={16} color={THEME.colors.textSecondary} style={{ marginLeft: 'auto' }} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.divider} />
+
+              <Text style={styles.sectionLabel}>CUENTA ZAGUÁN</Text>
+
+              <TouchableOpacity
+                style={styles.zaguanLinkRow}
+                onPress={() => setShowAuthModal(true)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.zaguanIconCircle, { backgroundColor: isLoggedIn ? '#DCFCE7' : '#FFF1F2' }]}>
+                  <Feather
+                    name={isLoggedIn ? 'check' : 'link'}
+                    size={16}
+                    color={isLoggedIn ? '#166534' : THEME.colors.primary}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.zaguanRowTitle}>
+                    {isLoggedIn ? 'Cuenta Zaguán vinculada' : 'Vincular cuenta de Zaguán'}
+                  </Text>
+                  <Text style={styles.zaguanRowSubtitle} numberOfLines={1}>
+                    {isLoggedIn ? currentUser?.email : 'Inicia sesión para sincronizar planes'}
+                  </Text>
+                </View>
+                <Feather name="chevron-right" size={16} color="#94A3B8" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.outlineBtn}
+                onPress={handleLogoutUgr}
+                activeOpacity={0.7}
+              >
+                <Feather name="log-out" size={16} color={THEME.colors.error} />
+                <Text style={styles.outlineBtnText}>Cerrar Sesión (Volver a Modo Invitado)</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        {/* Contenedor Legal y Ajustes (Estructura idéntica a Zaguán) */}
+        <View style={styles.legalContainer}>
+          <View style={styles.legalRow}>
+            <Feather name="shield" size={18} color={THEME.colors.textSecondary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.legalText}>Anonimato horizontal</Text>
+              <Text style={styles.legalSubtext}>
+                Tus compañeros solo ven tu alias y tu pato. Tu correo institucional nunca se comparte.
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.legalRow}>
+            <Feather name="flag" size={18} color={THEME.colors.textSecondary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.legalText}>Auto-moderación activa</Text>
+              <Text style={styles.legalSubtext}>
+                Tres denuncias de la comunidad retiran automáticamente cualquier mensaje inapropiado.
+              </Text>
+            </View>
           </View>
         </View>
 
-        {/* Stats Row with colorful badges */}
-        <View style={styles.metricsRow}>
-          <View style={[styles.metricCard, { backgroundColor: '#FFF1F2', borderColor: '#FECDD3' }]}>
-            <Text style={styles.metricEmoji}>🦆</Text>
-            <Text style={[styles.metricValue, { color: THEME.colors.primary }]}>142</Text>
-            <Text style={styles.metricLabel}>Cuacks</Text>
-          </View>
+        <Text style={styles.versionText}>Versión 1.0.0 (Patio • Zaguán)</Text>
 
-          <View style={[styles.metricCard, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}>
-            <Text style={styles.metricEmoji}>🔥</Text>
-            <Text style={[styles.metricValue, { color: '#D97706' }]}>12</Text>
-            <Text style={styles.metricLabel}>Ráfagas</Text>
-          </View>
-
-          <View style={[styles.metricCard, { backgroundColor: '#EDE9FE', borderColor: '#DDD6FE' }]}>
-            <Text style={styles.metricEmoji}>✨</Text>
-            <Text style={[styles.metricValue, { color: '#7C3AED' }]}>Top 5%</Text>
-            <Text style={styles.metricLabel}>Facultad</Text>
-          </View>
-        </View>
-
-        {/* System Settings & Legal */}
-        <View style={styles.menuContainer}>
-          <Text style={styles.sectionHeading}>ARQUITECTURA Y PRIVACIDAD</Text>
-
-          <View style={styles.menuItem}>
-            <View style={[styles.menuItemIcon, { backgroundColor: '#DCFCE7' }]}>
-              <Ionicons name="shield-checkmark" size={18} color="#166534" />
-            </View>
-            <View style={styles.menuItemContent}>
-              <Text style={styles.menuItemTitle}>Anonimato horizontal</Text>
-              <Text style={styles.menuItemSubtitle}>
-                Tus compañeros solo ven tu alias y tu pato. Tu cuenta de Apple y Zaguán está protegida.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.menuDivider} />
-
-          <View style={styles.menuItem}>
-            <View style={[styles.menuItemIcon, { backgroundColor: '#FEE2E2' }]}>
-              <Ionicons name="flag" size={18} color="#991B1B" />
-            </View>
-            <View style={styles.menuItemContent}>
-              <Text style={styles.menuItemTitle}>Auto-moderación activa</Text>
-              <Text style={styles.menuItemSubtitle}>
-                Cualquier publicación con tres denuncias se oculta automáticamente.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.menuDivider} />
-
-          <View style={styles.menuItem}>
-            <View style={[styles.menuItemIcon, { backgroundColor: '#E0E7FF' }]}>
-              <Ionicons name="link" size={18} color="#4338CA" />
-            </View>
-            <View style={styles.menuItemContent}>
-              <Text style={styles.menuItemTitle}>Hermana de Zaguán</Text>
-              <Text style={styles.menuItemSubtitle}>
-                Patio comparte infraestructura con la plataforma de eventos y vida cultural de Granada.
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Zaguán Account Management Section */}
-        <View style={[styles.menuContainer, { marginTop: 14 }]}>
-          <Text style={styles.sectionHeading}>CUENTA ZAGUÁN</Text>
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => setShowAuthModal(true)}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.menuItemIcon, { backgroundColor: isLoggedIn ? '#DCFCE7' : '#FFF1F2' }]}>
-              <Ionicons
-                name={isLoggedIn ? 'checkmark-circle' : 'link-outline'}
-                size={18}
-                color={isLoggedIn ? '#166534' : '#A71930'}
-              />
-            </View>
-            <View style={styles.menuItemContent}>
-              <Text style={styles.menuItemTitle}>
-                {isLoggedIn ? 'Cuenta Zaguán vinculada' : 'Vincular cuenta de Zaguán'}
-              </Text>
-              <Text style={styles.menuItemSubtitle}>
-                {isLoggedIn
-                  ? `${currentUser?.email} • Toca para ver o desconectar`
-                  : 'Inicia sesión para sincronizar tus eventos planeados'}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-          </TouchableOpacity>
+        {/* Footer Info (Idéntico a Zaguán) */}
+        <View style={styles.footerInfo}>
+          <Text style={styles.footerHeading}>Bienvenido a Patio</Text>
+          <Text style={styles.footerText}>
+            Tu espacio universitario de confianza. Comparte lo que pasa en tu campus y consulta los aforos de las salas de estudio con total libertad y respeto.
+          </Text>
         </View>
       </ScrollView>
 
-      {/* Zaguan Auth Modal */}
+      {/* Modal de Registro / Mini Tutorial */}
+      <StudentRegistrationModal
+        visible={showRegistrationModal}
+        onClose={() => setShowRegistrationModal(false)}
+        onOpenLogin={() => {
+          setShowRegistrationModal(false);
+          setShowLoginModal(true);
+        }}
+        reason="profile"
+      />
+
+      {/* Modal de Inicio de Sesión */}
+      <StudentLoginModal
+        visible={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onOpenRegister={() => {
+          setShowLoginModal(false);
+          setShowRegistrationModal(true);
+        }}
+      />
+
+      {/* Modal de Cuenta Zaguán */}
       <ZaguanAuthModal
         visible={showAuthModal}
         onClose={() => setShowAuthModal(false)}
       />
+
+      {/* Modal Cambio de Pato (Para usuarios verificados) */}
+      {showChangeDuckModal && (
+        <View style={styles.changeDuckBackdrop}>
+          <View style={styles.changeDuckCard}>
+            <View style={styles.changeDuckHeader}>
+              <Text style={styles.changeDuckTitle}>Elige tu Pato</Text>
+              <TouchableOpacity onPress={() => setShowChangeDuckModal(false)} style={styles.closeBtn}>
+                <Feather name="x" size={20} color="#0F172A" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
+              {DUCK_AVATARS.map((av) => (
+                <TouchableOpacity
+                  key={av.id}
+                  style={[styles.duckOption, av.id === avatar.id && styles.duckOptionSelected]}
+                  onPress={() => handleSelectDuck(av.id)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.duckCircle, { backgroundColor: av.bgColor }]}>
+                    <Text style={{ fontSize: 24 }}>{av.emoji}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.duckOptionName}>{av.name}</Text>
+                    <Text style={styles.duckOptionTagline}>"{av.tagline}"</Text>
+                  </View>
+                  {av.id === avatar.id && (
+                    <Feather name="check" size={18} color={THEME.colors.primary} />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  safeArea: {
+  container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#0F172A',
-    letterSpacing: -0.4,
-  },
-  resetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: THEME.radius.full,
-    backgroundColor: THEME.colors.primaryLight,
-  },
-  resetBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.colors.primary,
+    backgroundColor: THEME.colors.background,
   },
   content: {
-    padding: 16,
-    gap: 14,
-    paddingBottom: 40,
+    padding: THEME.spacing.lg,
+    paddingBottom: 100,
   },
-  passCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: THEME.radius.xl,
-    padding: 20,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    ...THEME.shadows.medium,
-  },
-  passHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  brandGroup: {
+  profileHero: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    marginBottom: THEME.spacing.lg,
+    paddingHorizontal: 4,
   },
-  passLogo: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-  },
-  passBrand: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: THEME.colors.primary,
-    letterSpacing: 0.8,
-  },
-  passUgr: {
-    fontSize: 10,
-    color: '#64748B',
-  },
-  campusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: THEME.radius.full,
-  },
-  campusBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  passBody: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 18,
-    gap: 16,
-  },
-  avatarCircle: {
+  avatarWrapper: {
     width: 64,
     height: 64,
     borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    ...THEME.shadows.soft,
   },
   avatarEmoji: {
     fontSize: 32,
   },
-  passDetails: {
+  profileMeta: {
+    marginLeft: THEME.spacing.md,
     flex: 1,
   },
-  alias: {
-    fontSize: 18,
+  displayName: {
+    fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.3,
+    color: THEME.colors.text,
+    marginBottom: 4,
   },
-  avatarRole: {
+  roleBadge: {
+    backgroundColor: '#DCFCE7',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: THEME.radius.sm,
+    marginBottom: 4,
+  },
+  roleBadgeGuest: {
+    backgroundColor: '#FEF3C7',
+  },
+  roleBadgeText: {
+    letterSpacing: 0.5,
+    color: '#166534',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  roleBadgeTextGuest: {
+    color: '#92400E',
+  },
+  subMetaText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: THEME.colors.primary,
-    marginTop: 2,
+    color: THEME.colors.textSecondary,
+    fontWeight: '500',
   },
-  faculty: {
-    fontSize: 12,
-    color: '#475569',
-    marginTop: 2,
-    lineHeight: 16,
+  card: {
+    backgroundColor: THEME.colors.card,
+    borderRadius: THEME.radius.xl,
+    padding: THEME.spacing.lg,
+    ...THEME.shadows.soft,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
   },
-  presenceBox: {
+  guestCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: THEME.radius.md,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    marginBottom: 8,
   },
-  presenceEmoji: {
-    fontSize: 14,
+  guestCardTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: THEME.colors.text,
   },
-  presenceText: {
-    fontSize: 12,
-    color: '#475569',
+  guestCardDesc: {
+    fontSize: 13,
+    color: THEME.colors.textSecondary,
+    lineHeight: 19,
+    marginBottom: 18,
   },
-  taglineBox: {
-    marginTop: 10,
-  },
-  tagline: {
-    fontSize: 12,
-    fontStyle: 'italic',
-    color: '#64748B',
-  },
-  metricsRow: {
+  primaryBtn: {
     flexDirection: 'row',
-    gap: 10,
-  },
-  metricCard: {
-    flex: 1,
-    borderRadius: THEME.radius.lg,
-    padding: 12,
     alignItems: 'center',
-    borderWidth: 1.5,
-  },
-  metricEmoji: {
-    fontSize: 18,
-    marginBottom: 2,
-  },
-  metricValue: {
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  metricLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#64748B',
-    marginTop: 2,
-  },
-  menuContainer: {
-    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    backgroundColor: THEME.colors.primary,
+    paddingVertical: 15,
+    paddingHorizontal: 16,
     borderRadius: THEME.radius.lg,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    gap: 8,
+    ...THEME.shadows.medium,
   },
-  sectionHeading: {
+  primaryBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 13,
+    letterSpacing: 0.8,
+  },
+  secondaryLoginBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: THEME.colors.primary,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: THEME.radius.lg,
+    marginTop: 10,
+    gap: 8,
+  },
+  secondaryLoginBtnText: {
+    color: THEME.colors.primary,
+    fontWeight: '800',
+    fontSize: 13,
+    letterSpacing: 0.8,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: THEME.colors.border,
+    marginVertical: 20,
+  },
+  sectionLabel: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#94A3B8',
+    color: THEME.colors.textSecondary,
+    marginBottom: 12,
     letterSpacing: 0.8,
-    marginBottom: 14,
   },
-  menuItem: {
+  zaguanLinkRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 14,
-    paddingVertical: 4,
+    alignItems: 'center',
+    backgroundColor: THEME.colors.background,
+    padding: 12,
+    borderRadius: THEME.radius.md,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    gap: 12,
   },
-  menuItemIcon: {
+  zaguanIconCircle: {
     width: 34,
     height: 34,
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  menuItemContent: {
+  zaguanRowTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: THEME.colors.text,
+  },
+  zaguanRowSubtitle: {
+    fontSize: 12,
+    color: THEME.colors.textSecondary,
+    marginTop: 1,
+  },
+  infoBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.background,
+    padding: 12,
+    borderRadius: THEME.radius.md,
+    marginBottom: 16,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+  },
+  infoBoxText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: THEME.colors.text,
     flex: 1,
   },
-  menuItemTitle: {
+  verifiedTag: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  verifiedTagText: {
+    color: '#166534',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  typeOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: THEME.radius.lg,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    gap: 14,
+    backgroundColor: THEME.colors.background,
+  },
+  typeOptionActive: {
+    borderColor: THEME.colors.primary,
+    backgroundColor: '#FFF1F2',
+  },
+  typeOptionText: {
+    flex: 1,
+  },
+  typeTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: THEME.colors.text,
+    marginBottom: 2,
+  },
+  typeTitleActive: {
+    color: THEME.colors.primary,
+  },
+  typeSubtitle: {
+    fontSize: 12,
+    color: THEME.colors.textSecondary,
+  },
+  secondaryActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.background,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: THEME.radius.md,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    gap: 10,
+  },
+  secondaryActionBtnEmoji: {
+    fontSize: 20,
+  },
+  secondaryActionBtnText: {
     fontSize: 13,
+    fontWeight: '700',
+    color: THEME.colors.text,
+  },
+  outlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: THEME.radius.md,
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+    backgroundColor: '#FFF1F2',
+    marginTop: 18,
+    gap: 8,
+  },
+  outlineBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: THEME.colors.error,
+  },
+  legalContainer: {
+    backgroundColor: THEME.colors.card,
+    borderRadius: THEME.radius.lg,
+    marginTop: THEME.spacing.md,
+    paddingHorizontal: THEME.spacing.md,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    ...THEME.shadows.soft,
+  },
+  legalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    gap: 12,
+  },
+  legalText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: THEME.colors.text,
+  },
+  legalSubtext: {
+    fontSize: 11,
+    color: THEME.colors.textSecondary,
+    lineHeight: 15,
+    marginTop: 2,
+  },
+  versionText: {
+    textAlign: 'center',
+    marginTop: THEME.spacing.md,
+    color: THEME.colors.textSecondary,
+    fontSize: 12,
+    opacity: 0.6,
+  },
+  footerInfo: {
+    marginTop: 20,
+    padding: 20,
+    backgroundColor: THEME.colors.card,
+    borderRadius: THEME.radius.lg,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+  },
+  footerHeading: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: THEME.colors.primary,
+    marginBottom: 6,
+  },
+  footerText: {
+    fontSize: 12,
+    color: THEME.colors.textSecondary,
+    lineHeight: 18,
+  },
+  changeDuckBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    zIndex: 999,
+  },
+  changeDuckCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    width: '100%',
+    maxWidth: 400,
+    ...THEME.shadows.medium,
+  },
+  changeDuckHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  changeDuckTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  closeBtn: {
+    padding: 4,
+  },
+  duckOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    borderRadius: 12,
+    gap: 12,
+    marginBottom: 6,
+  },
+  duckOptionSelected: {
+    backgroundColor: '#FFF1F2',
+  },
+  duckCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  duckOptionName: {
+    fontSize: 14,
     fontWeight: '700',
     color: '#0F172A',
   },
-  menuItemSubtitle: {
+  duckOptionTagline: {
     fontSize: 12,
     color: '#64748B',
-    lineHeight: 16,
-    marginTop: 2,
-  },
-  menuDivider: {
-    height: 1,
-    backgroundColor: '#F1F5F9',
-    marginVertical: 12,
   },
 });

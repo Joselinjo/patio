@@ -27,22 +27,38 @@ import {
   fetchPopularZaguanEvents,
 } from '../services/zaguanEventsService';
 import { ZaguanAuthModal } from '../components/ZaguanAuthModal';
+import { StudentRegistrationModal } from '../components/StudentRegistrationModal';
 
-export const PlansAndChatsScreen: React.FC = () => {
+interface PlansAndChatsScreenProps {
+  initialMode?: 'attending' | 'chats';
+}
+
+export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({ initialMode = 'attending' }) => {
   const { profile } = useProfile();
   const { currentUser, isLoggedIn } = useAuth();
+  const isUgrVerified = Boolean(profile?.isUgrVerified);
 
-  const [activeMode, setActiveMode] = useState<'attending' | 'chats'>('attending');
+  const [activeMode, setActiveMode] = useState<'attending' | 'chats'>(initialMode);
+
+  useEffect(() => {
+    if (initialMode) {
+      setActiveMode(initialMode);
+    }
+  }, [initialMode]);
   const [plannedEvents, setPlannedEvents] = useState<PlannedEvent[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
-  const [directChats, setDirectChats] = useState<DirectChat[]>(INITIAL_DIRECT_CHATS);
+  const [directChats, setDirectChats] = useState<DirectChat[]>([]);
 
-  // Zaguan Auth Modal
+  // Auth & Verification Modals
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showUgrVerifyModal, setShowUgrVerifyModal] = useState(false);
 
   // Active chat modal state
   const [selectedChat, setSelectedChat] = useState<DirectChat | null>(null);
   const [inputText, setInputText] = useState('');
+
+  const displayedEvents = isLoggedIn ? plannedEvents : plannedEvents.slice(0, 2);
+  const hiddenEventsCount = Math.max(0, plannedEvents.length - 2);
 
   useEffect(() => {
     setLoadingEvents(true);
@@ -103,6 +119,16 @@ export const PlansAndChatsScreen: React.FC = () => {
   };
 
   const handleOrganizeMeetup = (event: PlannedEvent) => {
+    if (!isLoggedIn) {
+      setShowAuthModal(true);
+      return;
+    }
+
+    if (!profile?.isUgrVerified) {
+      setShowUgrVerifyModal(true);
+      return;
+    }
+
     Alert.alert(
       'Organizar quedada en Patio',
       `¿Quieres publicar en el feed de Patio una convocatoria para ir a "${event.title}" con estudiantes de tu campus?`,
@@ -119,6 +145,16 @@ export const PlansAndChatsScreen: React.FC = () => {
   };
 
   const handleFindPeople = (event: PlannedEvent) => {
+    if (!isLoggedIn) {
+      setShowAuthModal(true);
+      return;
+    }
+
+    if (!profile?.isUgrVerified) {
+      setShowUgrVerifyModal(true);
+      return;
+    }
+
     Alert.alert(
       `Estudiantes en "${event.title}"`,
       `Hay ${event.attendingCampusDucks} patos de tu zona que tienen planeado ir. ¿Quieres abrir un chat con uno de ellos?`,
@@ -127,13 +163,25 @@ export const PlansAndChatsScreen: React.FC = () => {
         {
           text: 'Abrir chat anónimo',
           onPress: () => {
-            // Switch to chats mode and open first chat
-            setActiveMode('chats');
-            setSelectedChat(directChats[0]);
+            if (directChats.length > 0) {
+              setActiveMode('chats');
+              setSelectedChat(directChats[0]);
+            } else {
+              Alert.alert('Nuevo chat privado', `Has iniciado una conversación anónima sobre "${event.title}". Puedes gestionarla en la pestaña Mensajes.`);
+              setActiveMode('chats');
+            }
           },
         },
       ]
     );
+  };
+
+  const handleOpenChat = (chat: DirectChat) => {
+    if (!profile?.isUgrVerified) {
+      setShowUgrVerifyModal(true);
+      return;
+    }
+    setSelectedChat(chat);
   };
 
   return (
@@ -143,72 +191,94 @@ export const PlansAndChatsScreen: React.FC = () => {
       {/* Header */}
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Mis Conexiones</Text>
-          <Text style={styles.headerSubtitle}>Tus eventos en Zaguán y chats de tú a tú</Text>
+          <Text style={styles.headerTitle}>
+            {Platform.OS === 'web'
+              ? activeMode === 'attending'
+                ? 'Planes & Quedadas'
+                : 'Tus Mensajes Privados'
+              : 'Mis Conexiones'}
+          </Text>
+          <Text style={styles.headerSubtitle}>
+            {Platform.OS === 'web'
+              ? activeMode === 'attending'
+                ? 'EVENTOS CONFIRMADOS EN TU CIUDAD'
+                : 'CHATS DE TÚ A TÚ'
+              : 'EVENTOS Y CHATS'}
+          </Text>
         </View>
 
-        <TouchableOpacity
-          style={[styles.zaguanBadge, isLoggedIn && styles.zaguanBadgeConnected]}
-          onPress={() => setShowAuthModal(true)}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name={isLoggedIn ? 'checkmark-circle' : 'link-outline'}
-            size={13}
-            color={isLoggedIn ? '#FFFFFF' : THEME.colors.primary}
-          />
-          <Text style={[styles.zaguanBadgeText, isLoggedIn && styles.zaguanBadgeConnectedText]}>
-            {isLoggedIn ? `Zaguán: ${currentUser?.email?.split('@')[0]}` : 'Conectar Zaguán'}
-          </Text>
-        </TouchableOpacity>
+        {activeMode === 'attending' && (
+          <TouchableOpacity
+            style={[styles.zaguanBadge, isLoggedIn && styles.zaguanBadgeConnected]}
+            onPress={() => setShowAuthModal(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name={isLoggedIn ? 'checkmark-circle' : 'link-outline'}
+              size={13}
+              color={isLoggedIn ? '#FFFFFF' : THEME.colors.primary}
+            />
+            <Text style={[styles.zaguanBadgeText, isLoggedIn && styles.zaguanBadgeConnectedText]}>
+              {isLoggedIn ? `Zaguán: ${currentUser?.email?.split('@')[0]}` : 'Conectar Zaguán'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      {/* Dual Toggle Segment (Planeado vs. Mensajes) */}
-      <View style={styles.toggleContainer}>
-        <TouchableOpacity
-          style={[styles.toggleBtn, activeMode === 'attending' && styles.toggleBtnActive]}
-          onPress={() => setActiveMode('attending')}
-          activeOpacity={0.8}
-        >
-          <View style={styles.toggleBtnContent}>
-            <Ionicons
-              name={activeMode === 'attending' ? 'calendar' : 'calendar-outline'}
-              size={17}
-              color={activeMode === 'attending' ? THEME.colors.primary : '#64748B'}
-            />
-            <Text style={[styles.toggleLabel, activeMode === 'attending' && styles.toggleLabelActive]}>
-              Planeado
-            </Text>
-            <View style={[styles.badgePill, activeMode === 'attending' && styles.badgePillActive]}>
-              <Text style={[styles.badgeText, activeMode === 'attending' && styles.badgeTextActive]}>
-                {plannedEvents.length}
+      {/* Dual Toggle Segment (Planeado vs. Mensajes) - Solo en Móvil; en Web son secciones separadas del menú lateral */}
+      {Platform.OS !== 'web' && (
+        <View style={styles.toggleContainer}>
+          <TouchableOpacity
+            style={[styles.toggleBtn, activeMode === 'attending' && styles.toggleBtnActive]}
+            onPress={() => setActiveMode('attending')}
+            activeOpacity={0.8}
+          >
+            <View style={styles.toggleBtnContent}>
+              <Ionicons
+                name={activeMode === 'attending' ? 'calendar' : 'calendar-outline'}
+                size={17}
+                color={activeMode === 'attending' ? THEME.colors.primary : '#64748B'}
+              />
+              <Text style={[styles.toggleLabel, activeMode === 'attending' && styles.toggleLabelActive]}>
+                Planeado
               </Text>
+              <View style={[styles.badgePill, activeMode === 'attending' && styles.badgePillActive]}>
+                <Text style={[styles.badgeText, activeMode === 'attending' && styles.badgeTextActive]}>
+                  {plannedEvents.length}
+                </Text>
+              </View>
             </View>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.toggleBtn, activeMode === 'chats' && styles.toggleBtnActive]}
-          onPress={() => setActiveMode('chats')}
-          activeOpacity={0.8}
-        >
-          <View style={styles.toggleBtnContent}>
-            <Ionicons
-              name={activeMode === 'chats' ? 'chatbubbles' : 'chatbubbles-outline'}
-              size={17}
-              color={activeMode === 'chats' ? THEME.colors.primary : '#64748B'}
-            />
-            <Text style={[styles.toggleLabel, activeMode === 'chats' && styles.toggleLabelActive]}>
-              Mensajes
-            </Text>
-            <View style={[styles.badgePill, activeMode === 'chats' && styles.badgePillActive]}>
-              <Text style={[styles.badgeText, activeMode === 'chats' && styles.badgeTextActive]}>
-                {directChats.length}
+          <TouchableOpacity
+            style={[styles.toggleBtn, activeMode === 'chats' && styles.toggleBtnActive]}
+            onPress={() => {
+              if (!isUgrVerified) {
+                setShowUgrVerifyModal(true);
+              } else {
+                setActiveMode('chats');
+              }
+            }}
+            activeOpacity={0.8}
+          >
+            <View style={styles.toggleBtnContent}>
+              <Ionicons
+                name={activeMode === 'chats' ? 'chatbubbles' : 'chatbubbles-outline'}
+                size={17}
+                color={activeMode === 'chats' ? THEME.colors.primary : '#64748B'}
+              />
+              <Text style={[styles.toggleLabel, activeMode === 'chats' && styles.toggleLabelActive]}>
+                Mensajes
               </Text>
+              <View style={[styles.badgePill, activeMode === 'chats' && styles.badgePillActive]}>
+                <Text style={[styles.badgeText, activeMode === 'chats' && styles.badgeTextActive]}>
+                  {isUgrVerified ? directChats.length : '🔒'}
+                </Text>
+              </View>
             </View>
-          </View>
-        </TouchableOpacity>
-      </View>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* MODE 1: PLANEADO (ZAGUÁN EVENTS & MEETUPS) */}
       {activeMode === 'attending' && (
@@ -224,7 +294,7 @@ export const PlansAndChatsScreen: React.FC = () => {
                   <View style={styles.promoZaguanTag}>
                     <Text style={styles.promoZaguanTagText}>ZAGUÁN SYNC</Text>
                   </View>
-                  <Text style={styles.connectPromoTitle}>¿Asistes a eventos en Granada?</Text>
+                  <Text style={styles.connectPromoTitle}>¿Asistes a eventos en tu ciudad?</Text>
                 </View>
                 <Text style={styles.connectPromoDesc}>
                   Inicia sesión con tu cuenta real de Zaguán para cargar automáticamente tus planes y ver con quién puedes coincidir.
@@ -272,7 +342,7 @@ export const PlansAndChatsScreen: React.FC = () => {
             </View>
           ) : null}
 
-          {plannedEvents.map((evt) => (
+          {displayedEvents.map((evt) => (
             <View key={evt.id} style={styles.eventCard}>
               <View style={styles.eventCardHeader}>
                 <View style={styles.categoryBadge}>
@@ -326,60 +396,109 @@ export const PlansAndChatsScreen: React.FC = () => {
               </View>
             </View>
           ))}
+
+          {!isLoggedIn && (
+            <View style={styles.zaguanTierCard}>
+              <View style={styles.zaguanTierTag}>
+                <Text style={styles.zaguanTierTagText}>ACCESO EXCLUSIVO ZAGUÁN</Text>
+              </View>
+              <Text style={styles.zaguanTierTitle}>Instala Zaguán para visibilidad total</Text>
+              <Text style={styles.zaguanTierDesc}>
+                Tan solo los usuarios que instalen y creen cuenta en Zaguán tienen visibilidad total de los eventos a los que asisten, lista completa de compañeros que van al mismo plan y organización de quedadas universitarias.
+              </Text>
+              <TouchableOpacity
+                style={styles.zaguanTierBtn}
+                onPress={() => setShowAuthModal(true)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="link-outline" size={17} color="#FFFFFF" />
+                <Text style={styles.zaguanTierBtnText}>Conectar cuenta de Zaguán</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </ScrollView>
       )}
 
       {/* MODE 2: MENSAJES (CHATS PERSONALES DE TÚ A TÚ) */}
       {activeMode === 'chats' && (
         <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-          <Text style={styles.chatsHeading}>CONVERSACIONES PRIVADAS</Text>
-
-          {directChats.map((chat) => {
-            const avatar = DUCK_AVATARS.find((a) => a.id === chat.recipientAvatarId) || DUCK_AVATARS[0];
-            const campus = CAMPUSES.find((c) => c.id === chat.recipientCampusId);
-
-            return (
+          {!isUgrVerified ? (
+            <View style={styles.lockedChatsCard}>
+              <View style={styles.lockedChatsIconCircle}>
+                <Ionicons name="chatbubbles-outline" size={32} color={THEME.colors.primary} />
+              </View>
+              <Text style={styles.lockedChatsTitle}>Mensajes privados de tú a tú</Text>
+              <Text style={styles.lockedChatsSubtitle}>
+                Los chats directos están reservados para estudiantes universitarios verificados. Crea tu cuenta para conectar con compañeros en privado.
+              </Text>
               <TouchableOpacity
-                key={chat.id}
-                style={styles.chatRow}
-                onPress={() => setSelectedChat(chat)}
-                activeOpacity={0.7}
+                style={styles.lockedChatsBtn}
+                onPress={() => setShowUgrVerifyModal(true)}
+                activeOpacity={0.85}
               >
-                <View style={[styles.chatAvatar, { backgroundColor: avatar.bgColor }]}>
-                  <Text style={styles.chatAvatarEmoji}>{avatar.emoji}</Text>
-                </View>
-
-                <View style={styles.chatInfo}>
-                  <View style={styles.chatInfoTop}>
-                    <Text style={styles.chatAlias}>@{chat.recipientAlias}</Text>
-                    <Text style={styles.chatTime}>{chat.lastMessageTime}</Text>
-                  </View>
-
-                  {chat.relatedEventTitle ? (
-                    <View style={styles.eventPill}>
-                      <Ionicons name="calendar" size={10} color={THEME.colors.primary} />
-                      <Text style={styles.eventPillText} numberOfLines={1}>{chat.relatedEventTitle}</Text>
-                    </View>
-                  ) : null}
-
-                  <Text style={styles.chatLastMessage} numberOfLines={1}>
-                    {chat.lastMessage}
-                  </Text>
-                </View>
-
-                {chat.unreadCount > 0 && (
-                  <View style={styles.unreadDot} />
-                )}
+                <Ionicons name="sparkles" size={17} color="#FFFFFF" />
+                <Text style={styles.lockedChatsBtnText}>Crear cuenta de estudiante</Text>
               </TouchableOpacity>
-            );
-          })}
+            </View>
+          ) : directChats.length === 0 ? (
+            <View style={styles.emptyChatsCard}>
+              <Text style={{ fontSize: 36, marginBottom: 12 }}>💬</Text>
+              <Text style={styles.emptyChatsTitle}>Sin conversaciones activas</Text>
+              <Text style={styles.emptyChatsSubtitle}>
+                Aún no tienes chats abiertos. Puedes conectar en privado con otros estudiantes desde los eventos planeados.
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Text style={styles.chatsHeading}>CONVERSACIONES PRIVADAS</Text>
 
-          <View style={styles.chatPrivacyNote}>
-            <Ionicons name="lock-closed-outline" size={14} color="#64748B" />
-            <Text style={styles.chatPrivacyText}>
-              Los chats son de tú a tú y están protegidos por el anonimato de Patio.
-            </Text>
-          </View>
+              {directChats.map((chat) => {
+                const avatar = DUCK_AVATARS.find((a) => a.id === chat.recipientAvatarId) || DUCK_AVATARS[0];
+
+                return (
+                  <TouchableOpacity
+                    key={chat.id}
+                    style={styles.chatRow}
+                    onPress={() => handleOpenChat(chat)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={[styles.chatAvatar, { backgroundColor: avatar.bgColor }]}>
+                      <Text style={styles.chatAvatarEmoji}>{avatar.emoji}</Text>
+                    </View>
+
+                    <View style={styles.chatInfo}>
+                      <View style={styles.chatInfoTop}>
+                        <Text style={styles.chatAlias}>@{chat.recipientAlias}</Text>
+                        <Text style={styles.chatTime}>{chat.lastMessageTime}</Text>
+                      </View>
+
+                      {chat.relatedEventTitle ? (
+                        <View style={styles.eventPill}>
+                          <Ionicons name="calendar" size={10} color={THEME.colors.primary} />
+                          <Text style={styles.eventPillText} numberOfLines={1}>{chat.relatedEventTitle}</Text>
+                        </View>
+                      ) : null}
+
+                      <Text style={styles.chatLastMessage} numberOfLines={1}>
+                        {chat.lastMessage}
+                      </Text>
+                    </View>
+
+                    {chat.unreadCount > 0 && (
+                      <View style={styles.unreadDot} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+
+              <View style={styles.chatPrivacyNote}>
+                <Ionicons name="lock-closed-outline" size={14} color="#64748B" />
+                <Text style={styles.chatPrivacyText}>
+                  Los chats son de tú a tú y están protegidos por el anonimato de Patio.
+                </Text>
+              </View>
+            </>
+          )}
         </ScrollView>
       )}
 
@@ -475,6 +594,13 @@ export const PlansAndChatsScreen: React.FC = () => {
       <ZaguanAuthModal
         visible={showAuthModal}
         onClose={() => setShowAuthModal(false)}
+      />
+
+      {/* STUDENT REGISTRATION MODAL */}
+      <StudentRegistrationModal
+        visible={showUgrVerifyModal}
+        onClose={() => setShowUgrVerifyModal(false)}
+        reason="chat"
       />
     </SafeAreaView>
   );
@@ -640,6 +766,61 @@ const styles = StyleSheet.create({
   emptyActionBtnText: {
     color: '#FFFFFF',
     fontSize: 13,
+    fontWeight: '800',
+  },
+  zaguanTierCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    marginVertical: 14,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FECDD3',
+    ...THEME.shadows.medium,
+  },
+  zaguanTierTag: {
+    backgroundColor: '#A71930',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginBottom: 10,
+  },
+  zaguanTierTagText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  zaguanTierTitle: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#0F172A',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  zaguanTierDesc: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 20,
+    paddingHorizontal: 8,
+  },
+  zaguanTierBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#A71930',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    gap: 8,
+    width: '100%',
+    ...THEME.shadows.soft,
+  },
+  zaguanTierBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '800',
   },
   toggleContainer: {
@@ -1019,5 +1200,76 @@ const styles = StyleSheet.create({
   },
   chatSendBtnDisabled: {
     opacity: 0.4,
+  },
+  lockedChatsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: THEME.radius.xl,
+    padding: 24,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    marginTop: 20,
+    ...THEME.shadows.soft,
+  },
+  lockedChatsIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#FFF1F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  lockedChatsTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  lockedChatsSubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 20,
+  },
+  lockedChatsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.colors.primary,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    gap: 8,
+    width: '100%',
+    ...THEME.shadows.soft,
+  },
+  lockedChatsBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  emptyChatsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: THEME.radius.xl,
+    padding: 32,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    marginTop: 24,
+  },
+  emptyChatsTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 6,
+  },
+  emptyChatsSubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
   },
 });

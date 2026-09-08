@@ -184,7 +184,7 @@ export const ZaguanAuthModal: React.FC<ZaguanAuthModalProps> = ({ visible, onClo
               // Login Options
               <>
                 <Text style={styles.subtitle}>
-                  Accede con tu cuenta habitual de Zaguán (Google, Apple o correo) para sincronizar tus planes confirmados en Granada.
+                  Accede con tu cuenta habitual de Zaguán (Google, Apple o correo) para sincronizar tus planes confirmados en tu ciudad.
                 </Text>
 
                 <View style={styles.privacyNote}>
@@ -260,7 +260,7 @@ export const ZaguanAuthModal: React.FC<ZaguanAuthModalProps> = ({ visible, onClo
                       <Text style={styles.label}>Correo de tu cuenta Zaguán</Text>
                       <TextInput
                         style={styles.input}
-                        placeholder="ejemplo@correo.ugr.es"
+                        placeholder="tu_correo@ejemplo.com"
                         placeholderTextColor="#94A3B8"
                         value={email}
                         onChangeText={setEmail}

@@ -20,11 +20,34 @@ import {
   reportLibraryOccupancy,
   toggleLibraryCheckIn,
 } from '../services/librariesService';
+import { StudentRegistrationModal } from '../components/StudentRegistrationModal';
 
-export const RadarScreen: React.FC = () => {
+interface RadarScreenProps {
+  selectedCampusFilter?: string;
+  onSelectCampusFilter?: (campusId: string) => void;
+}
+
+export const RadarScreen: React.FC<RadarScreenProps> = ({
+  selectedCampusFilter,
+  onSelectCampusFilter,
+}) => {
   const { profile, saveProfile } = useProfile();
   const [libraries, setLibraries] = useState<Library[]>(UGR_LIBRARIES);
-  const [selectedCampus, setSelectedCampus] = useState<string>('all');
+  const [selectedCampus, setSelectedCampus] = useState<string>(selectedCampusFilter || 'all');
+
+  useEffect(() => {
+    if (selectedCampusFilter !== undefined) {
+      setSelectedCampus(selectedCampusFilter || 'all');
+    }
+  }, [selectedCampusFilter]);
+
+  const handleSelectCampus = (campusId: string) => {
+    setSelectedCampus(campusId);
+    if (onSelectCampusFilter) {
+      onSelectCampusFilter(campusId);
+    }
+  };
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
 
   useEffect(() => {
     const unsubscribe = subscribeToLibraries((liveLibs) => {
@@ -37,6 +60,11 @@ export const RadarScreen: React.FC = () => {
   const myCheckedInId = profile?.checkedInLibraryId;
 
   const handleCheckIn = async (libId: string) => {
+    if (!profile?.isUgrVerified) {
+      setShowVerifyModal(true);
+      return;
+    }
+
     const isCheckingOut = myCheckedInId === libId;
     const newCheckedId = isCheckingOut ? undefined : libId;
     saveProfile({ checkedInLibraryId: newCheckedId });
@@ -49,8 +77,13 @@ export const RadarScreen: React.FC = () => {
   };
 
   const handleReportCapacity = (libId: string) => {
+    if (!profile?.isUgrVerified) {
+      setShowVerifyModal(true);
+      return;
+    }
+
     Alert.alert(
-      'Actualizar aforo UGR',
+      'Actualizar aforo de la sala',
       '¿Qué nivel de ocupación observas ahora mismo en la sala?',
       [
         { text: 'Cancelar', style: 'cancel' },
@@ -97,14 +130,7 @@ export const RadarScreen: React.FC = () => {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTitleGroup}>
-          <View style={styles.titleRow}>
-            <Text style={styles.title}>Ocupación UGR</Text>
-            <View style={styles.livePulse}>
-              <View style={styles.liveDot} />
-              <Text style={styles.liveLabel}>EN TIEMPO REAL</Text>
-            </View>
-          </View>
-          <Text style={styles.subtitle}>Aforos y salas de estudio en Granada</Text>
+          <Text style={styles.subtitle}>Aforos en tiempo real por la comunidad</Text>
         </View>
 
         <View style={styles.counterWrap}>
@@ -117,7 +143,7 @@ export const RadarScreen: React.FC = () => {
       <View style={styles.filterBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           <TouchableOpacity
-            onPress={() => setSelectedCampus('all')}
+            onPress={() => handleSelectCampus('all')}
             style={[styles.filterPill, selectedCampus === 'all' && styles.filterPillActive]}
           >
             <Text style={[styles.filterPillText, selectedCampus === 'all' && styles.filterPillTextActive]}>
@@ -130,7 +156,7 @@ export const RadarScreen: React.FC = () => {
             return (
               <TouchableOpacity
                 key={c.id}
-                onPress={() => setSelectedCampus(c.id)}
+                onPress={() => handleSelectCampus(c.id)}
                 style={[styles.filterPill, isSelected && styles.filterPillActive]}
               >
                 <Text style={[styles.filterPillText, isSelected && styles.filterPillTextActive]}>
@@ -242,6 +268,13 @@ export const RadarScreen: React.FC = () => {
           </Text>
         </View>
       </ScrollView>
+
+      {/* MODAL REGISTRO ESTUDIANTE */}
+      <StudentRegistrationModal
+        visible={showVerifyModal}
+        onClose={() => setShowVerifyModal(false)}
+        reason="publish"
+      />
     </SafeAreaView>
   );
 };

@@ -41,7 +41,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
       setStep(step + 1);
     } else {
       await saveProfile({
-        alias: alias.trim() || 'PatoGranadino',
+        alias: alias.trim() || 'PatoEstudiante',
         campusId: selectedCampus,
         faculty: selectedFaculty,
         avatarId: selectedAvatarId,
@@ -96,7 +96,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
             </View>
             <Text style={styles.title}>Entra al Patio</Text>
             <Text style={styles.subtitle}>
-              El qué se dice y quién está en Granada. Tu identidad real está protegida: elige tu alias anónimo.
+              El qué se dice y quién está en tu campus. Tu identidad real está protegida: elige tu alias anónimo.
             </Text>
 
             <View style={styles.inputCard}>
@@ -107,7 +107,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
                   style={styles.textInput}
                   value={alias}
                   onChangeText={setAlias}
-                  placeholder="alias_ugr"
+                  placeholder="ej. pato_estudiante"
                   placeholderTextColor="#94A3B8"
                   maxLength={24}
                   autoCapitalize="none"
@@ -277,7 +277,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
               </View>
 
               <View style={styles.cardPassFooter}>
-                <Text style={styles.cardPassFooterText}>Hermana de la plataforma Zaguán Granada</Text>
+                <Text style={styles.cardPassFooterText}>Hermana de la plataforma Zaguán</Text>
               </View>
             </View>
 

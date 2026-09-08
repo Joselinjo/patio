@@ -47,7 +47,7 @@ export function subscribeToPatioPosts(
             authorAlias: data.authorAlias || 'anon',
             authorAvatarId: data.authorAvatarId || 'pato-clasico',
             campusId: data.campusId || 'fuentenueva',
-            faculty: data.faculty || 'Universidad de Granada',
+            faculty: data.faculty || 'Campus Universitario',
             content: data.content || '',
             bgTheme: data.bgTheme || 'white',
             poll: data.poll || undefined,

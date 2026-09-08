@@ -26,6 +26,9 @@ export interface PatioProfile {
   createdAt: string;
   onboardingCompleted: boolean;
   checkedInLibraryId?: string;
+  isUgrVerified?: boolean;
+  ugrEmail?: string;
+  ugrVerifiedAt?: string;
 }
 
 export type LibraryOccupancyStatus = 'low' | 'medium' | 'high' | 'full';

@@ -32,17 +32,43 @@ import {
   createPost,
 } from '../services/postsService';
 import { subscribeToLibraries } from '../services/librariesService';
+import { StudentRegistrationModal } from '../components/StudentRegistrationModal';
+import { CreateBurstModal } from '../components/CreateBurstModal';
 
-export const FeedScreen: React.FC = () => {
+interface FeedScreenProps {
+  selectedCampusFilter?: string;
+  onSelectCampusFilter?: (campusId: string) => void;
+  onNavigateToRadar?: () => void;
+}
+
+export const FeedScreen: React.FC<FeedScreenProps> = ({
+  selectedCampusFilter,
+  onSelectCampusFilter,
+  onNavigateToRadar,
+}) => {
   const { profile } = useProfile();
-  const [selectedCampus, setSelectedCampus] = useState<string>('all');
+  const [selectedCampus, setSelectedCampus] = useState<string>(selectedCampusFilter || 'all');
   const [posts, setPosts] = useState<BurstPost[]>([]);
+
+  useEffect(() => {
+    if (selectedCampusFilter !== undefined) {
+      setSelectedCampus(selectedCampusFilter || 'all');
+    }
+  }, [selectedCampusFilter]);
+
+  const handleSelectCampus = (campusId: string) => {
+    setSelectedCampus(campusId);
+    if (onSelectCampusFilter) {
+      onSelectCampusFilter(campusId);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [libraries, setLibraries] = useState(UGR_LIBRARIES);
 
   // Modals
   const [showRadarModal, setShowRadarModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
 
   // New post state
   const [newPostContent, setNewPostContent] = useState('');
@@ -103,6 +129,11 @@ export const FeedScreen: React.FC = () => {
   };
 
   const handleVotePoll = async (postId: string, optionId: string) => {
+    if (!profile?.isUgrVerified) {
+      setShowVerifyModal(true);
+      return;
+    }
+
     const post = posts.find((p) => p.id === postId);
     if (!post || !post.poll) return;
     if (post.poll.userVotedOptionId || votedOptionMap[postId]) return;
@@ -161,7 +192,7 @@ export const FeedScreen: React.FC = () => {
     setIsPublishing(true);
     try {
       await createPost({
-        authorAlias: profile?.alias || 'anon_ugr',
+        authorAlias: profile?.alias || 'anon_campus',
         authorAvatarId: profile?.avatarId || 'pato-clasico',
         campusId: profile?.campusId || 'fuentenueva',
         faculty: profile?.faculty || 'Facultad de Ciencias',
@@ -188,43 +219,56 @@ export const FeedScreen: React.FC = () => {
     return p.campusId === selectedCampus;
   });
 
+  const isUgrVerified = Boolean(profile?.isUgrVerified);
+  const visiblePosts = isUgrVerified ? filteredPosts : filteredPosts.slice(0, 3);
+  const hiddenCount = Math.max(0, filteredPosts.length - 3);
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Top Navbar */}
-      <View style={styles.topBar}>
-        <View style={styles.brandRow}>
-          <Image source={require('../../assets/icon.png')} style={styles.navLogo} resizeMode="contain" />
-          <View>
-            <Text style={styles.brandTitle}>Patio</Text>
-            <Text style={styles.brandSubtitle}>Granada</Text>
+      {/* Top Navbar (Solo en móvil; en Web la marca y el usuario ya están integrados en el menú lateral) */}
+      {Platform.OS !== 'web' && (
+        <View style={styles.topBar}>
+          <View style={styles.brandRow}>
+            <Image source={require('../../assets/icon.png')} style={styles.navLogo} resizeMode="contain" />
+            <View>
+              <Text style={styles.brandTitle}>Patio</Text>
+            </View>
           </View>
-        </View>
 
-        <View style={styles.userBadge}>
-          <View style={[styles.avatarMiniWrap, { backgroundColor: myAvatar.bgColor }]}>
-            <Text style={styles.avatarMiniEmoji}>{myAvatar.emoji}</Text>
-          </View>
-          <Text style={styles.userAlias}>@{profile?.alias || 'pato'}</Text>
+          <TouchableOpacity
+            style={[styles.userBadge, !isUgrVerified && styles.userBadgeGuest]}
+            onPress={() => !isUgrVerified && setShowVerifyModal(true)}
+            activeOpacity={isUgrVerified ? 1 : 0.7}
+          >
+            <View style={[styles.avatarMiniWrap, { backgroundColor: isUgrVerified ? myAvatar.bgColor : '#F1F5F9' }]}>
+              <Text style={styles.avatarMiniEmoji}>{isUgrVerified ? myAvatar.emoji : '🦆'}</Text>
+            </View>
+            <Text style={[styles.userAlias, !isUgrVerified && styles.userAliasGuest]}>
+              {isUgrVerified ? `@${profile?.alias || 'pato'}` : 'Invitado • Crear cuenta'}
+            </Text>
+          </TouchableOpacity>
         </View>
-      </View>
+      )}
 
-      {/* Live Pulse Bar -> Opens Radar Modal */}
+      {/* Live Pulse Bar -> Abre Modal en móvil o cambia a la pestaña Aforos en Web */}
       <TouchableOpacity
         style={styles.radarBanner}
-        onPress={() => setShowRadarModal(true)}
+        onPress={() => {
+          if (Platform.OS === 'web' && onNavigateToRadar) {
+            onNavigateToRadar();
+          } else {
+            setShowRadarModal(true);
+          }
+        }}
         activeOpacity={0.75}
       >
         <View style={styles.radarBannerLeft}>
           <Text style={styles.radarIcon}>🦆</Text>
           <Text style={styles.radarBannerText}>
-            <Text style={{ fontWeight: '800', color: THEME.colors.primary }}>{totalDucks} patos</Text> en salas UGR ahora
+            <Text style={{ fontWeight: '800', color: THEME.colors.primary }}>{totalDucks} patos</Text> en salas de estudio ahora
           </Text>
-        </View>
-        <View style={styles.radarBannerLink}>
-          <Text style={styles.radarBannerLinkText}>Ver aforos</Text>
-          <Ionicons name="chevron-forward" size={14} color={THEME.colors.primary} />
         </View>
       </TouchableOpacity>
 
@@ -232,7 +276,7 @@ export const FeedScreen: React.FC = () => {
       <View style={styles.filterSection}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           <TouchableOpacity
-            onPress={() => setSelectedCampus('all')}
+            onPress={() => handleSelectCampus('all')}
             style={[styles.filterChip, selectedCampus === 'all' && styles.filterChipActive]}
           >
             <Text style={[styles.filterChipText, selectedCampus === 'all' && styles.filterChipTextActive]}>
@@ -245,7 +289,7 @@ export const FeedScreen: React.FC = () => {
             return (
               <TouchableOpacity
                 key={c.id}
-                onPress={() => setSelectedCampus(c.id)}
+                onPress={() => handleSelectCampus(c.id)}
                 style={[
                   styles.filterChip,
                   isSelected && { backgroundColor: c.color, borderColor: c.color },
@@ -264,7 +308,7 @@ export const FeedScreen: React.FC = () => {
       {loading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={THEME.colors.primary} />
-          <Text style={styles.loadingText}>Conectando con el Patio de Granada...</Text>
+          <Text style={styles.loadingText}>Conectando con El Patio...</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.feedContent} showsVerticalScrollIndicator={false}>
@@ -275,37 +319,73 @@ export const FeedScreen: React.FC = () => {
               <Text style={styles.emptySubtitle}>Sé el primero en romper el hielo con una ráfaga o pregunta.</Text>
             </View>
           ) : (
-            filteredPosts.map((post) => (
-              <BurstPostCard
-                key={post.id}
-                post={{
-                  ...post,
-                  poll: post.poll
-                    ? {
-                        ...post.poll,
-                        userVotedOptionId: post.poll.userVotedOptionId || votedOptionMap[post.id],
-                      }
-                    : undefined,
-                }}
-                onReact={handleReaction}
-                onVotePoll={handleVotePoll}
-                onReport={handleReport}
-              />
-            ))
+            <>
+              {visiblePosts.map((post) => (
+                <BurstPostCard
+                  key={post.id}
+                  post={{
+                    ...post,
+                    poll: post.poll
+                      ? {
+                          ...post.poll,
+                          userVotedOptionId: post.poll.userVotedOptionId || votedOptionMap[post.id],
+                        }
+                      : undefined,
+                  }}
+                  onReact={handleReaction}
+                  onVotePoll={handleVotePoll}
+                  onReport={handleReport}
+                />
+              ))}
+
+              {!isUgrVerified && (
+                <View style={styles.guestLockedCard}>
+                  <View style={styles.guestLockedIconWrap}>
+                    <Ionicons name="lock-closed" size={22} color={THEME.colors.primary} />
+                  </View>
+                  <View style={styles.guestLockedTag}>
+                    <Ionicons name="eye-outline" size={12} color="#B45309" />
+                    <Text style={styles.guestLockedTagText}>VISTA PARCIAL DE INVITADO</Text>
+                  </View>
+                  <Text style={styles.guestLockedTitle}>
+                    {hiddenCount > 0 ? `+${hiddenCount} ráfagas y encuestas ocultas` : 'Visibilidad restringida'}
+                  </Text>
+                  <Text style={styles.guestLockedSubtitle}>
+                    Para acceder a la visibilidad total de El Patio y participar en los debates de tu campus, verifica tu condición de estudiante universitario.
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.guestLockedBtn}
+                    onPress={() => setShowVerifyModal(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="school" size={17} color="#FFFFFF" />
+                    <Text style={styles.guestLockedBtnText}>Crear cuenta de estudiante universitario</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </>
           )}
         </ScrollView>
       )}
 
-      {/* Floating Action Button */}
-      <TouchableOpacity
-        style={styles.fab}
-        activeOpacity={0.85}
-        onPress={() => setShowCreateModal(true)}
-      >
-        <Ionicons name="add" size={26} color={THEME.colors.white} />
-      </TouchableOpacity>
+      {/* Floating Action Button (Solo en móvil; en Web se ubica en el Sidebar estilo Twitter) */}
+      {Platform.OS !== 'web' && (
+        <TouchableOpacity
+          style={styles.fab}
+          activeOpacity={0.85}
+          onPress={() => {
+            if (!profile?.isUgrVerified) {
+              setShowVerifyModal(true);
+            } else {
+              setShowCreateModal(true);
+            }
+          }}
+        >
+          <Ionicons name="add" size={26} color={THEME.colors.white} />
+        </TouchableOpacity>
+      )}
 
-      {/* UGR LIBRARY OCCUPANCY RADAR MODAL */}
+      {/* LIBRARY OCCUPANCY RADAR MODAL */}
       <Modal
         visible={showRadarModal}
         animationType="slide"
@@ -314,7 +394,7 @@ export const FeedScreen: React.FC = () => {
       >
         <View style={styles.radarModalContainer}>
           <View style={styles.radarModalHeader}>
-            <Text style={styles.radarModalTitle}>Aforos Bibliotecas UGR</Text>
+            <Text style={styles.radarModalTitle}>Aforos de Salas de Estudio</Text>
             <TouchableOpacity
               onPress={() => setShowRadarModal(false)}
               style={styles.radarModalCloseBtn}
@@ -328,97 +408,20 @@ export const FeedScreen: React.FC = () => {
       </Modal>
 
       {/* CREATE NEW POST MODAL */}
-      <Modal
+      <CreateBurstModal
         visible={showCreateModal}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShowCreateModal(false)}
-      >
-        <SafeAreaView style={styles.createModalSafe}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            style={styles.createModalContainer}
-          >
-            <View style={styles.createModalHeader}>
-              <TouchableOpacity
-                onPress={() => setShowCreateModal(false)}
-                style={styles.createCancelBtn}
-              >
-                <Text style={styles.createCancelText}>Cancelar</Text>
-              </TouchableOpacity>
+        onClose={() => setShowCreateModal(false)}
+      />
 
-              <Text style={styles.createModalTitle}>Nuevo Cuack 🦆</Text>
-
-              <TouchableOpacity
-                style={[styles.createPublishBtn, (!newPostContent.trim() || isPublishing) && styles.createPublishBtnDisabled]}
-                onPress={handleCreateNewPost}
-                disabled={!newPostContent.trim() || isPublishing}
-              >
-                {isPublishing ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.createPublishText}>Soltar</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.createBody}>
-              {/* Color Theme Selector */}
-              <Text style={styles.createThemeLabel}>ATMÓSFERA DE COLOR</Text>
-              <View style={styles.themeChipsRow}>
-                {(['purple', 'amber', 'crimson', 'emerald', 'blue'] as BurstBgTheme[]).map((t) => (
-                  <TouchableOpacity
-                    key={t}
-                    onPress={() => setNewPostTheme(t)}
-                    style={[
-                      styles.themeChip,
-                      {
-                        backgroundColor:
-                          t === 'purple' ? '#FAF5FF' :
-                          t === 'amber' ? '#FFFBEB' :
-                          t === 'crimson' ? '#FFF1F2' :
-                          t === 'emerald' ? '#ECFDF5' : '#EFF6FF',
-                        borderColor:
-                          t === 'purple' ? '#7C3AED' :
-                          t === 'amber' ? '#D97706' :
-                          t === 'crimson' ? '#A71930' :
-                          t === 'emerald' ? '#059669' : '#2563EB',
-                        borderWidth: newPostTheme === t ? 2.5 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.themeChipText, { color: '#0F172A' }]}>
-                      {t === 'purple' ? '🟣 Cartuja' :
-                       t === 'amber' ? '🟡 Salseo' :
-                       t === 'crimson' ? '🔴 Patio' :
-                       t === 'emerald' ? '🟢 Ciencias' : '🔵 Tech'}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {/* Text Area */}
-              <TextInput
-                style={styles.createTextInput}
-                placeholder="¿Qué se cuece en tu facultad? Escribe sin filtro (anónimo)..."
-                placeholderTextColor="#94A3B8"
-                multiline
-                value={newPostContent}
-                onChangeText={setNewPostContent}
-                maxLength={280}
-                autoFocus
-              />
-
-              <View style={styles.createFooter}>
-                <Text style={styles.charCount}>{newPostContent.length}/280</Text>
-                <Text style={styles.createAuthorNotice}>
-                  Publicando como <Text style={{ fontWeight: '800', color: THEME.colors.primary }}>@{profile?.alias || 'pato'}</Text>
-                </Text>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </SafeAreaView>
-      </Modal>
+      {/* MODAL REGISTRO Y TUTORIAL ESTUDIANTE UGR */}
+      <StudentRegistrationModal
+        visible={showVerifyModal}
+        onClose={() => setShowVerifyModal(false)}
+        onSuccess={() => {
+          setShowVerifyModal(false);
+        }}
+        reason="feed"
+      />
     </SafeAreaView>
   );
 };
@@ -483,10 +486,18 @@ const styles = StyleSheet.create({
   avatarMiniEmoji: {
     fontSize: 11,
   },
+  userBadgeGuest: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
   userAlias: {
     fontSize: 12,
     fontWeight: '700',
     color: '#0F172A',
+  },
+  userAliasGuest: {
+    color: '#92400E',
+    fontWeight: '800',
   },
   radarBanner: {
     flexDirection: 'row',
@@ -712,5 +723,72 @@ const styles = StyleSheet.create({
   createAuthorNotice: {
     fontSize: 12,
     color: '#64748B',
+  },
+  guestLockedCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    marginVertical: 12,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FECDD3',
+    ...THEME.shadows.medium,
+  },
+  guestLockedIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#FFF1F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  guestLockedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginBottom: 8,
+  },
+  guestLockedTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B45309',
+    letterSpacing: 0.5,
+  },
+  guestLockedTitle: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#0F172A',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  guestLockedSubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 18,
+    paddingHorizontal: 8,
+  },
+  guestLockedBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#A71930',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    gap: 8,
+    width: '100%',
+    ...THEME.shadows.soft,
+  },
+  guestLockedBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
 });

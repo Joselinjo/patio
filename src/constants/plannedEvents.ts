@@ -23,7 +23,7 @@ export const INITIAL_PLANNED_EVENTS: PlannedEvent[] = [
     dateFormatted: 'Viernes, 13 Sep',
     time: '21:30',
     venueName: 'Sala El Tren',
-    location: 'Ctra. de Málaga, Granada',
+    location: 'Ctra. de Málaga',
     price: '12 €',
     attendingCampusDucks: 7,
     myCampus: 'fuentenueva',
