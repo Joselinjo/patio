@@ -70,6 +70,8 @@ export function subscribeToMyPlannedEvents(
           attendingCampusDucks: data.attendeeCount || 1,
           myCampus: userCampus,
           isConfirmedByMe: true,
+          url: data.url || data.link || data.sourceUrl || data.ticketUrl || undefined,
+          sourceUrl: data.sourceUrl || data.url || undefined,
         };
       });
 
@@ -113,6 +115,8 @@ export async function fetchPopularZaguanEvents(userCampus: CampusId = 'fuentenue
         attendingCampusDucks: Math.max(1, data.attendeeCount || 0),
         myCampus: userCampus,
         isConfirmedByMe: false,
+        url: data.url || data.link || data.sourceUrl || data.ticketUrl || undefined,
+        sourceUrl: data.sourceUrl || data.url || undefined,
       };
     });
   } catch (err) {

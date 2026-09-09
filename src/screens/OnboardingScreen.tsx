@@ -41,7 +41,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
       setStep(step + 1);
     } else {
       await saveProfile({
-        alias: alias.trim() || 'PatoEstudiante',
+        alias: alias.trim() || 'PatoGranada',
         campusId: selectedCampus,
         faculty: selectedFaculty,
         avatarId: selectedAvatarId,
@@ -107,9 +107,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
                   style={styles.textInput}
                   value={alias}
                   onChangeText={setAlias}
-                  placeholder="ej. pato_estudiante"
+                  placeholder="ej. pato_granada"
                   placeholderTextColor="#94A3B8"
-                  maxLength={24}
+                  maxLength={20}
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
@@ -251,7 +251,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
           <View style={styles.stepContainer}>
             <Text style={styles.title}>¡Credencial lista!</Text>
             <Text style={styles.subtitle}>
-              Esta es tu tarjeta de estudiante en Patio. Disfruta de la conversación con buen rollo.
+              Esta es tu tarjeta en Patio. Disfruta de la conversación y de los planes con buen rollo.
             </Text>
 
             <View style={styles.cardPass}>

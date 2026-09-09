@@ -2,16 +2,15 @@ import { doc, getDoc, setDoc, deleteDoc, collection, addDoc } from 'firebase/fir
 import { firestore } from '../config/firebaseSetup';
 
 /**
- * Valida si un correo electrónico pertenece a un dominio universitario oficial.
- * Admite dominios universitarios (.es, .edu) incluyendo @correo.ugr.es.
+ * Valida si un correo electrónico tiene un formato válido (cualquier proveedor o institucional).
  */
 export function isValidUgrEmail(email: string): boolean {
   const clean = email.trim().toLowerCase();
-  return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.(es|edu)$/.test(clean);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean);
 }
 
 /**
- * Genera y registra un código de verificación de 6 dígitos para el correo universitario.
+ * Genera y registra un código de verificación de 6 dígitos para el correo.
  */
 export async function sendUgrVerificationCode(
   email: string
@@ -19,9 +18,7 @@ export async function sendUgrVerificationCode(
   const cleanEmail = email.trim().toLowerCase();
 
   if (!isValidUgrEmail(cleanEmail)) {
-    throw new Error(
-      'El correo debe ser tu dirección institucional universitaria oficial (ej: @correo.ugr.es o dominio universitario).'
-    );
+    throw new Error('Introduce un correo electrónico válido (ej: nombre@gmail.com o tu correo habitual).');
   }
 
   // Generamos un código de 6 dígitos
@@ -43,10 +40,10 @@ export async function sendUgrVerificationCode(
         to: [cleanEmail],
         message: {
           subject: `Código de verificación Patio: ${code}`,
-          text: `Hola!\n\nTu código de verificación para Patio es: ${code}\n\nIntroduce este código en la app para verificar tu cuenta de estudiante universitario. Caduca en 15 minutos.\n\nEquipo Patio`,
+          text: `¡Hola!\n\nTu código de verificación para Patio es: ${code}\n\nIntroduce este código en la app para verificar tu cuenta en Patio. Caduca en 15 minutos.\n\nEquipo Patio`,
           html: `<div style="font-family: Arial, sans-serif; max-width: 500px; padding: 20px; border: 1px solid #E2E8F0; border-radius: 12px;">
             <h2 style="color: #A71930;">¡Hola desde El Patio! 🦆</h2>
-            <p>Tu código de verificación para activar tu credencial universitaria oficial es:</p>
+            <p>Tu código de verificación para activar tu cuenta en Patio es:</p>
             <div style="background-color: #F8FAFC; border: 2px dashed #A71930; padding: 16px; text-align: center; border-radius: 8px; margin: 20px 0;">
               <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #0F172A;">${code}</span>
             </div>
@@ -122,7 +119,7 @@ export async function verifyUgrCode(
 
   return {
     success: false,
-    error: 'El código introducido no es correcto. Comprueba tu buzón universitario.',
+    error: 'El código introducido no es correcto. Comprueba tu buzón de correo.',
   };
 }
 

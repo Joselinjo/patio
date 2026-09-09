@@ -18,6 +18,7 @@ interface BurstPostCardProps {
   onVotePoll: (postId: string, optionId: string) => void;
   onReport: (postId: string) => void;
   onPressComments?: (postId: string) => void;
+  onToggleAttend?: (postId: string) => void;
 }
 
 interface ThemeConfig {
@@ -86,6 +87,7 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
   onVotePoll,
   onReport,
   onPressComments,
+  onToggleAttend,
 }) => {
   const avatar = DUCK_AVATARS.find((a) => a.id === post.authorAvatarId) || DUCK_AVATARS[0];
   const campus = CAMPUSES.find((c) => c.id === post.campusId);
@@ -129,7 +131,37 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
         </View>
       </View>
 
-      {/* Post Text */}
+      {/* Plan Category Badge */}
+      {post.planCategory ? (
+        <View style={styles.planCategoryBadge}>
+          <Text style={styles.planCategoryBadgeText}>{post.planCategory.toUpperCase()}</Text>
+        </View>
+      ) : null}
+
+      {/* Plan Title */}
+      {post.planTitle ? (
+        <Text style={styles.planTitle}>{post.planTitle}</Text>
+      ) : null}
+
+      {/* Plan Meta (Location & Time) */}
+      {(post.planLocation || post.planTime) && (
+        <View style={styles.planMetaRow}>
+          {post.planLocation ? (
+            <View style={styles.planMetaItem}>
+              <Ionicons name="location-sharp" size={13} color="#D97706" />
+              <Text style={styles.planMetaText} numberOfLines={1}>{post.planLocation}</Text>
+            </View>
+          ) : null}
+          {post.planTime ? (
+            <View style={styles.planMetaItem}>
+              <Ionicons name="time" size={13} color="#64748B" />
+              <Text style={styles.planMetaText} numberOfLines={1}>{post.planTime}</Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+
+      {/* Post Content / Details */}
       <Text style={styles.content}>{post.content}</Text>
 
       {/* Interactive Poll */}
@@ -268,15 +300,36 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* Comments Button */}
-        <TouchableOpacity
-          style={styles.commentBtn}
-          onPress={() => onPressComments ? onPressComments(post.id) : Alert.alert('Comentarios', 'Respuestas efímeras disponibles próximamente.')}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="chatbubble-ellipses-outline" size={16} color={THEME.colors.textSecondary} />
-          <Text style={styles.commentCount}>{post.commentsCount}</Text>
-        </TouchableOpacity>
+        <View style={styles.footerRight}>
+          {/* Attend / RSVP Button */}
+          {onToggleAttend && (
+            <TouchableOpacity
+              style={[
+                styles.attendBtn,
+                post.isAttendingByMe && styles.attendBtnActive,
+              ]}
+              onPress={() => onToggleAttend(post.id)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.attendEmoji}>🦆</Text>
+              <Text style={[styles.attendText, post.isAttendingByMe && styles.attendTextActive]}>
+                {post.isAttendingByMe ? 'Apuntado' : 'Me apunto'} ({post.attendeesCount || 1})
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Comments Button */}
+          <TouchableOpacity
+            style={styles.commentBtn}
+            onPress={() => onPressComments ? onPressComments(post.id) : null}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={16} color={THEME.colors.textSecondary} />
+            <Text style={styles.commentCount}>
+              {post.commentsCount > 0 ? post.commentsCount : 'Comentar'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -472,10 +525,85 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 8,
     paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
   },
   commentCount: {
     fontSize: 12,
     fontWeight: '700',
     color: THEME.colors.textSecondary,
+  },
+  planCategoryBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(0,0,0,0.06)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginBottom: 6,
+  },
+  planCategoryBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: '#475569',
+  },
+  planTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 8,
+    lineHeight: 22,
+  },
+  planMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(0,0,0,0.05)',
+  },
+  planMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  planMetaText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  footerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  attendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 16,
+    borderWidth: 1.2,
+    borderColor: '#FED7AA',
+  },
+  attendBtnActive: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+  },
+  attendEmoji: {
+    fontSize: 13,
+  },
+  attendText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#D97706',
+  },
+  attendTextActive: {
+    fontWeight: '800',
+    color: '#B45309',
   },
 });

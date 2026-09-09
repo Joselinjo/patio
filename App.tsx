@@ -17,7 +17,6 @@ import { AuthProvider } from './src/context/AuthContext';
 import { FeedScreen } from './src/screens/FeedScreen';
 import { PlansAndChatsScreen } from './src/screens/PlansAndChatsScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
-import { RadarScreen } from './src/screens/RadarScreen';
 import { CreateBurstModal } from './src/components/CreateBurstModal';
 import { StudentRegistrationModal } from './src/components/StudentRegistrationModal';
 import { StudentLoginModal } from './src/components/StudentLoginModal';
@@ -25,7 +24,7 @@ import { DUCK_AVATARS } from './src/constants/avatars';
 import { CAMPUSES } from './src/constants/campuses';
 import { THEME } from './src/theme/theme';
 
-type MainTab = 'feed' | 'plans' | 'chats' | 'radar' | 'profile';
+type MainTab = 'feed' | 'plans' | 'chats' | 'passport' | 'profile';
 
 function MainApp() {
   const [currentTab, setCurrentTab] = useState<MainTab>('feed');
@@ -33,11 +32,9 @@ function MainApp() {
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
 
-  // Desglose por campus en Feed y Radar (Web Sidebar)
+  // Desglose por campus en Feed (Web Sidebar)
   const [isFeedCampusesOpen, setIsFeedCampusesOpen] = useState(false);
-  const [isRadarCampusesOpen, setIsRadarCampusesOpen] = useState(false);
   const [selectedFeedCampus, setSelectedFeedCampus] = useState<string>('all');
-  const [selectedRadarCampus, setSelectedRadarCampus] = useState<string>('all');
 
   const { profile } = useProfile();
   const { width } = useWindowDimensions();
@@ -238,114 +235,32 @@ function MainApp() {
               {currentTab === 'chats' && !isCompactSidebar && <View style={styles.webActiveIndicator} />}
             </TouchableOpacity>
 
-            {/* 4. Aforos de Salas (Con Desglose por Campus) */}
-            <View style={styles.webNavItemWrap}>
-              <TouchableOpacity
-                style={[
-                  styles.webNavItem,
-                  currentTab === 'radar' && styles.webNavItemActive,
-                  isCompactSidebar && styles.webNavItemCompact,
-                ]}
-                onPress={() => {
-                  setCurrentTab('radar');
-                  if (!isCompactSidebar) {
-                    setIsRadarCampusesOpen((prev) => !prev);
-                  }
-                }}
-                activeOpacity={0.7}
-              >
-                <View style={styles.webNavIconWrap}>
-                  <Ionicons
-                    name={currentTab === 'radar' ? 'library' : 'library-outline'}
-                    size={24}
-                    color={currentTab === 'radar' ? THEME.colors.primary : '#64748B'}
-                  />
-                </View>
-                {!isCompactSidebar && (
-                  <View style={styles.webNavLabelRow}>
-                    <Text style={[styles.webNavLabel, currentTab === 'radar' && styles.webNavLabelActive]}>
-                      Aforos de Salas
-                    </Text>
-                    <TouchableOpacity
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        setIsRadarCampusesOpen((prev) => !prev);
-                      }}
-                      style={styles.webChevronBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Ionicons
-                        name={isRadarCampusesOpen ? 'chevron-up' : 'chevron-down'}
-                        size={16}
-                        color={currentTab === 'radar' ? THEME.colors.primary : '#94A3B8'}
-                      />
-                    </TouchableOpacity>
-                  </View>
-                )}
-                {currentTab === 'radar' && !isCompactSidebar && <View style={styles.webActiveIndicator} />}
-              </TouchableOpacity>
-
-              {/* Submenú desglose por campus para Radar */}
-              {!isCompactSidebar && isRadarCampusesOpen && (
-                <View style={styles.webSubMenu}>
-                  <TouchableOpacity
-                    style={[
-                      styles.webSubMenuItem,
-                      currentTab === 'radar' && selectedRadarCampus === 'all' && styles.webSubMenuItemActive,
-                    ]}
-                    onPress={() => {
-                      setSelectedRadarCampus('all');
-                      setCurrentTab('radar');
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.webSubMenuDot, { backgroundColor: '#64748B' }]} />
-                    <View style={styles.webSubMenuTextCol}>
-                      <Text
-                        style={[
-                          styles.webSubMenuText,
-                          currentTab === 'radar' && selectedRadarCampus === 'all' && styles.webSubMenuTextActive,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        Todas las Salas
-                      </Text>
-                      <Text style={styles.webSubMenuSubtitle} numberOfLines={1}>
-                        Ocupación global
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  {CAMPUSES.map((campus) => {
-                    const isSelected = currentTab === 'radar' && selectedRadarCampus === campus.id;
-                    return (
-                      <TouchableOpacity
-                        key={campus.id}
-                        style={[styles.webSubMenuItem, isSelected && styles.webSubMenuItemActive]}
-                        onPress={() => {
-                          setSelectedRadarCampus(campus.id);
-                          setCurrentTab('radar');
-                        }}
-                        activeOpacity={0.7}
-                      >
-                        <View style={[styles.webSubMenuDot, { backgroundColor: campus.color }]} />
-                        <View style={styles.webSubMenuTextCol}>
-                          <Text
-                            style={[styles.webSubMenuText, isSelected && styles.webSubMenuTextActive]}
-                            numberOfLines={1}
-                          >
-                            Campus {campus.name}
-                          </Text>
-                          <Text style={styles.webSubMenuSubtitle} numberOfLines={1}>
-                            {campus.subtitle}
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
+            {/* 4. Pasaporte de Eventos */}
+            <TouchableOpacity
+              style={[
+                styles.webNavItem,
+                currentTab === 'passport' && styles.webNavItemActive,
+                isCompactSidebar && styles.webNavItemCompact,
+              ]}
+              onPress={() => setCurrentTab('passport')}
+              activeOpacity={0.7}
+            >
+              <View style={styles.webNavIconWrap}>
+                <Ionicons
+                  name={currentTab === 'passport' ? 'ribbon' : 'ribbon-outline'}
+                  size={24}
+                  color={currentTab === 'passport' ? THEME.colors.primary : '#64748B'}
+                />
+              </View>
+              {!isCompactSidebar && (
+                <View style={styles.webNavLabelRow}>
+                  <Text style={[styles.webNavLabel, currentTab === 'passport' && styles.webNavLabelActive]}>
+                    Pasaporte de Eventos
+                  </Text>
                 </View>
               )}
-            </View>
+              {currentTab === 'passport' && !isCompactSidebar && <View style={styles.webActiveIndicator} />}
+            </TouchableOpacity>
           </ScrollView>
 
           {/* Web Twitter-Style Post Button (Lanzar Ráfaga encima del perfil) */}
@@ -361,9 +276,9 @@ function MainApp() {
               }}
               activeOpacity={0.85}
             >
-              <Ionicons name="add" size={22} color="#FFFFFF" />
+              <Ionicons name="add-circle" size={20} color="#FFFFFF" />
               {!isCompactSidebar && (
-                <Text style={styles.webPostBtnText}>Lanzar Ráfaga 🦆</Text>
+                <Text style={styles.webPostBtnText}>Publicar Plan</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -415,17 +330,13 @@ function MainApp() {
             <FeedScreen
               selectedCampusFilter={selectedFeedCampus}
               onSelectCampusFilter={setSelectedFeedCampus}
-              onNavigateToRadar={() => setCurrentTab('radar')}
+              onNavigateToPassport={() => setCurrentTab('passport')}
+              onNavigateToPlans={() => setCurrentTab('plans')}
             />
           )}
           {currentTab === 'plans' && <PlansAndChatsScreen initialMode="attending" />}
           {currentTab === 'chats' && <PlansAndChatsScreen initialMode="chats" />}
-          {currentTab === 'radar' && (
-            <RadarScreen
-              selectedCampusFilter={selectedRadarCampus}
-              onSelectCampusFilter={setSelectedRadarCampus}
-            />
-          )}
+          {currentTab === 'passport' && <PlansAndChatsScreen initialMode="passport" />}
           {currentTab === 'profile' && <ProfileScreen />}
         </View>
       </View>
@@ -498,7 +409,23 @@ function MainApp() {
               </Text>
             </TouchableOpacity>
 
-            {/* Tab 3: Mi Pato */}
+            {/* Tab 3: Pasaporte */}
+            <TouchableOpacity
+              style={styles.tabItem}
+              onPress={() => setCurrentTab('passport')}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={currentTab === 'passport' ? 'ribbon' : 'ribbon-outline'}
+                size={23}
+                color={currentTab === 'passport' ? THEME.colors.primary : THEME.colors.textMuted}
+              />
+              <Text style={[styles.tabLabel, currentTab === 'passport' && styles.tabLabelActive]}>
+                Pasaporte
+              </Text>
+            </TouchableOpacity>
+
+            {/* Tab 4: Mi Pato */}
             <TouchableOpacity
               style={styles.tabItem}
               onPress={() => setCurrentTab('profile')}

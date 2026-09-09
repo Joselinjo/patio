@@ -19,6 +19,7 @@ import { CAMPUSES } from '../constants/campuses';
 import { ZaguanAuthModal } from '../components/ZaguanAuthModal';
 import { StudentRegistrationModal } from '../components/StudentRegistrationModal';
 import { StudentLoginModal } from '../components/StudentLoginModal';
+import { INITIAL_EVENT_PASSPORT } from '../constants/plannedEvents';
 
 export const ProfileScreen: React.FC = () => {
   const { profile, saveProfile, logoutUgr } = useProfile();
@@ -27,6 +28,7 @@ export const ProfileScreen: React.FC = () => {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showRegistrationModal, setShowRegistrationModal] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [loginModalMode, setLoginModalMode] = useState<'login' | 'register'>('login');
   const [showChangeDuckModal, setShowChangeDuckModal] = useState(false);
 
   const isVerified = Boolean(profile?.isUgrVerified);
@@ -35,14 +37,15 @@ export const ProfileScreen: React.FC = () => {
 
   const handleLogoutUgr = () => {
     Alert.alert(
-      'Cerrar sesión de estudiante',
-      '¿Deseas desvincular tu correo institucional y volver a navegar en Modo Invitado?',
+      'Cerrar sesión',
+      '¿Deseas cerrar tu sesión y volver a navegar en Modo Invitado?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Volver a Invitado',
+          text: 'Cerrar sesión',
           style: 'destructive',
           onPress: async () => {
+            await logout();
             await logoutUgr();
             Alert.alert('Modo Invitado', 'Has vuelto al modo invitado con visibilidad reducida.');
           },
@@ -69,7 +72,8 @@ export const ProfileScreen: React.FC = () => {
               if (isVerified) {
                 setShowChangeDuckModal(true);
               } else {
-                setShowRegistrationModal(true);
+                setLoginModalMode('register');
+                setShowLoginModal(true);
               }
             }}
             activeOpacity={0.8}
@@ -79,19 +83,19 @@ export const ProfileScreen: React.FC = () => {
 
           <View style={styles.profileMeta}>
             <Text style={styles.displayName} numberOfLines={1}>
-              {isVerified ? `@${profile?.alias || 'PatoEstudiante'}` : 'Invitado'}
+              {isVerified ? `@${profile?.alias || 'PatoGranada'}` : 'Invitado'}
             </Text>
 
             <View style={[styles.roleBadge, !isVerified && styles.roleBadgeGuest]}>
               <Text style={[styles.roleBadgeText, !isVerified && styles.roleBadgeTextGuest]}>
-                {isVerified ? 'ESTUDIANTE VERIFICADO' : 'MODO INVITADO'}
+                {isVerified ? 'MIEMBRO VERIFICADO' : 'MODO INVITADO'}
               </Text>
             </View>
 
             <Text style={styles.subMetaText} numberOfLines={1}>
               {isVerified
-                ? `${campus.name} • ${profile?.faculty || 'Comunidad'}`
-                : 'Comunidad Universitaria • Solo lectura'}
+                ? `${campus.name} • ${profile?.faculty || 'Granada'}`
+                : 'Comunidad Patio • Vista Invitado'}
             </Text>
           </View>
         </View>
@@ -103,25 +107,31 @@ export const ProfileScreen: React.FC = () => {
             <View>
               <View style={styles.guestCardHeader}>
                 <Feather name="shield" size={18} color={THEME.colors.primary} />
-                <Text style={styles.guestCardTitle}>Entra con tu cuenta universitaria</Text>
+                <Text style={styles.guestCardTitle}>Únete a la comunidad de El Patio</Text>
               </View>
 
               <Text style={styles.guestCardDesc}>
-                El Patio es exclusivo para estudiantes universitarios. Valida tu correo institucional para elegir tu pato, lanzar ráfagas, votar en encuestas y conectar en privado.
+                Inicia sesión con tu cuenta de Zaguán, Google, Apple o tu correo para publicar planes, unirte a quedadas y conectar en privado.
               </Text>
 
               <TouchableOpacity
                 style={styles.primaryBtn}
-                onPress={() => setShowRegistrationModal(true)}
+                onPress={() => {
+                  setLoginModalMode('register');
+                  setShowLoginModal(true);
+                }}
                 activeOpacity={0.85}
               >
                 <Feather name="user-plus" size={16} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>CREAR CUENTA DE ESTUDIANTE</Text>
+                <Text style={styles.primaryBtnText}>CREAR CUENTA EN EL PATIO</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.secondaryLoginBtn}
-                onPress={() => setShowLoginModal(true)}
+                onPress={() => {
+                  setLoginModalMode('login');
+                  setShowLoginModal(true);
+                }}
                 activeOpacity={0.85}
               >
                 <Feather name="log-in" size={16} color={THEME.colors.primary} />
@@ -176,7 +186,7 @@ export const ProfileScreen: React.FC = () => {
                 <Feather name="award" size={20} color={THEME.colors.primary} />
                 <View style={styles.typeOptionText}>
                   <Text style={[styles.typeTitle, styles.typeTitleActive]}>
-                    Estudiante Universitario Verificado
+                    Cuenta Activa y Verificada
                   </Text>
                   <Text style={styles.typeSubtitle}>
                     {profile?.faculty} • {campus.name}
@@ -195,6 +205,34 @@ export const ProfileScreen: React.FC = () => {
                   <Text style={styles.secondaryActionBtnText}>Cambiar Avatar ({avatar.name})</Text>
                   <Feather name="chevron-right" size={16} color={THEME.colors.textSecondary} style={{ marginLeft: 'auto' }} />
                 </TouchableOpacity>
+              </View>
+
+              <View style={styles.divider} />
+
+              {/* PASAPORTE DE EVENTOS */}
+              <Text style={styles.sectionLabel}>PASAPORTE DE EVENTOS</Text>
+              <View style={styles.passportSummaryCard}>
+                <View style={styles.passportSummaryHeader}>
+                  <Text style={styles.passportSummaryTitle}>
+                    {INITIAL_EVENT_PASSPORT.length} sellos de eventos vividos
+                  </Text>
+                  <View style={styles.passportTag}>
+                    <Text style={styles.passportTagText}>CURSO 25/26</Text>
+                  </View>
+                </View>
+                <View style={styles.passportStampsMiniRow}>
+                  {INITIAL_EVENT_PASSPORT.map((badge) => (
+                    <View
+                      key={badge.id}
+                      style={[styles.miniStamp, { backgroundColor: badge.stampColor }]}
+                    >
+                      <Text style={{ fontSize: 16 }}>{badge.stampEmoji}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.passportHintText}>
+                  Cada vez que vas a un plan se sella tu pasaporte de recuerdos.
+                </Text>
               </View>
 
               <View style={styles.divider} />
@@ -243,7 +281,7 @@ export const ProfileScreen: React.FC = () => {
             <View style={{ flex: 1 }}>
               <Text style={styles.legalText}>Anonimato horizontal</Text>
               <Text style={styles.legalSubtext}>
-                Tus compañeros solo ven tu alias y tu pato. Tu correo institucional nunca se comparte.
+                Los demás usuarios solo ven tu alias y tu pato. Tu correo electrónico nunca se comparte.
               </Text>
             </View>
           </View>
@@ -259,13 +297,13 @@ export const ProfileScreen: React.FC = () => {
           </View>
         </View>
 
-        <Text style={styles.versionText}>Versión 1.0.0 (Patio • Zaguán)</Text>
+        <Text style={styles.versionText}>Versión 1.0.0 (Patio • Granada)</Text>
 
         {/* Footer Info (Idéntico a Zaguán) */}
         <View style={styles.footerInfo}>
           <Text style={styles.footerHeading}>Bienvenido a Patio</Text>
           <Text style={styles.footerText}>
-            Tu espacio universitario de confianza. Comparte lo que pasa en tu campus y consulta los aforos de las salas de estudio con total libertad y respeto.
+            Tu espacio local y universitario de confianza en Granada. Comparte lo que pasa en tu zona y consulta aforos y eventos con total libertad y respeto.
           </Text>
         </View>
       </ScrollView>
@@ -281,13 +319,13 @@ export const ProfileScreen: React.FC = () => {
         reason="profile"
       />
 
-      {/* Modal de Inicio de Sesión */}
+      {/* Modal de Inicio de Sesión / Registro Unificado con Zaguán */}
       <StudentLoginModal
         visible={showLoginModal}
         onClose={() => setShowLoginModal(false)}
+        mode={loginModalMode}
         onOpenRegister={() => {
-          setShowLoginModal(false);
-          setShowRegistrationModal(true);
+          setLoginModalMode('register');
         }}
       />
 
@@ -470,6 +508,53 @@ const styles = StyleSheet.create({
     color: THEME.colors.textSecondary,
     marginBottom: 12,
     letterSpacing: 0.8,
+  },
+  passportSummaryCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 14,
+    marginBottom: 10,
+  },
+  passportSummaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  passportSummaryTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  passportTag: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  passportTagText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  passportStampsMiniRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  miniStamp: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  passportHintText: {
+    fontSize: 11,
+    color: '#64748B',
+    fontStyle: 'italic',
   },
   zaguanLinkRow: {
     flexDirection: 'row',

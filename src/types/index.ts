@@ -25,26 +25,9 @@ export interface PatioProfile {
   faculty: string;
   createdAt: string;
   onboardingCompleted: boolean;
-  checkedInLibraryId?: string;
   isUgrVerified?: boolean;
   ugrEmail?: string;
   ugrVerifiedAt?: string;
-}
-
-export type LibraryOccupancyStatus = 'low' | 'medium' | 'high' | 'full';
-
-export interface Library {
-  id: string;
-  name: string;
-  shortName: string;
-  campusId: CampusId;
-  location: string;
-  capacity: number;
-  occupancyPercent: number;
-  ducksCount: number;
-  status: LibraryOccupancyStatus;
-  hours: string;
-  lastUpdated: string;
 }
 
 export interface PollOption {
@@ -82,9 +65,36 @@ export interface BurstPost {
   timeAgo: string;
   reportsCount: number;
   isReportedByMe?: boolean;
+  // Campos del Plan Universitario
+  planTitle?: string;
+  planLocation?: string;
+  planTime?: string;
+  planCategory?: string;
+  attendeesCount?: number;
+  isAttendingByMe?: boolean;
 }
 
-// Zaguán Integration: Planned Events
+export interface PostComment {
+  id: string;
+  authorAlias: string;
+  authorAvatarId: string;
+  faculty: string;
+  content: string;
+  timeAgo: string;
+  createdAt?: string;
+}
+
+// Zaguán Integration: Planned Events & Social FOMO
+export interface EventAttendee {
+  id: string;
+  alias: string;
+  avatarId: string;
+  faculty: string;
+  campusId: CampusId;
+  isFriend?: boolean;
+  joinedAt?: string;
+}
+
 export interface PlannedEvent {
   id: string;
   zaguanId: string;
@@ -98,7 +108,30 @@ export interface PlannedEvent {
   attendingCampusDucks: number; // Students from your campus going
   myCampus: CampusId;
   isConfirmedByMe: boolean;
+  attendees?: EventAttendee[];
+  isPrivate?: boolean;
+  fomoBadge?: string; // e.g. "🔥 Se llena hoy", "⚡ Tendencia Fuentenueva"
+  invitationCode?: string;
+  hostAlias?: string;
+  url?: string;
+  sourceUrl?: string;
 }
+
+// Event Passport: Biblioteca de eventos asistidos / Sellos conmemorativos
+export interface AttendedEventBadge {
+  id: string;
+  eventTitle: string;
+  dateFormatted: string;
+  location: string;
+  category: string;
+  stampColor: string;
+  stampEmoji: string;
+  companions: string[]; // Aliases de amigos que fueron
+  rating?: number; // 1 a 5 estrellas
+  souvenirNote?: string;
+}
+
+
 
 // Personal 1-to-1 Chats
 export interface ChatMessage {

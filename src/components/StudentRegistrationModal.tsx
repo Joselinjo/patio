@@ -128,12 +128,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     const cleanEmail = ugrEmail.trim().toLowerCase();
 
     if (!cleanEmail) {
-      setErrorMessage('Por favor, escribe tu correo institucional universitario.');
+      setErrorMessage('Por favor, escribe tu correo electrónico.');
       return;
     }
 
     if (!isValidUgrEmail(cleanEmail)) {
-      setErrorMessage('El correo debe ser tu dirección institucional universitaria oficial.');
+      setErrorMessage('Introduce un correo electrónico válido (ej: nombre@gmail.com).');
       return;
     }
 
@@ -164,14 +164,16 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     setLoading(true);
     try {
       const res = await verifyUgrCode(ugrEmail, cleanCode, devCode || undefined);
-      if (res.success) {
-        // Pasar al paso 5: Carnet final listo
-        setStep(5);
-      } else {
-        setErrorMessage(res.error || 'Código incorrecto. Comprueba tu buzón.');
+      if (!res.success) {
+        setErrorMessage(res.error || 'Código erróneo. Inténtalo de nuevo.');
+        setLoading(false);
+        return;
       }
+
+      // Código verificado: pasamos al paso 5 (tarjeta final)
+      setStep(5);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Error al validar el código.');
+      setErrorMessage(err.message || 'Error al verificar el código.');
     } finally {
       setLoading(false);
     }
@@ -181,34 +183,30 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const handleCompleteRegistration = async () => {
     setLoading(true);
     try {
-      const cleanEmail = ugrEmail.trim().toLowerCase();
-      const profileData = {
-        alias: alias.trim() || 'PatoEstudiante',
+      await saveProfile({
+        alias: alias.trim() || 'PatoGranada',
+        avatarId: selectedAvatarId,
         campusId: selectedCampus,
         faculty: selectedFaculty,
-        avatarId: selectedAvatarId,
-        onboardingCompleted: true,
         isUgrVerified: true,
-        ugrEmail: cleanEmail,
-        ugrVerifiedAt: new Date().toISOString(),
-      };
+        ugrEmail: ugrEmail.trim().toLowerCase(),
+      });
 
-      await saveProfile(profileData);
-      await savePatioStudentProfile(cleanEmail, profileData);
+      // Guardamos también en Firestore para que sea recuperable
+      await savePatioStudentProfile(ugrEmail, {
+        alias: alias.trim() || 'PatoGranada',
+        avatarId: selectedAvatarId,
+        campusId: selectedCampus,
+        faculty: selectedFaculty,
+        isUgrVerified: true,
+      });
 
-      // Cerramos el modal inmediatamente para que el usuario acceda a la app
-      handleClose();
-      if (onSuccess) onSuccess();
-
-      if (Platform.OS !== 'web') {
-        Alert.alert(
-          '🎓 ¡Bienvenido al Patio!',
-          `Tu cuenta @${alias.trim()} ha sido creada y verificada con éxito. Ya tienes visibilidad total de todo el campus.`
-        );
+      if (onSuccess) {
+        onSuccess();
       }
-    } catch (err) {
-      console.error('Error saving profile:', err);
-      Alert.alert('Error', 'No se pudo guardar tu perfil. Inténtalo de nuevo.');
+      handleClose();
+    } catch (err: any) {
+      setErrorMessage('Error al guardar tu perfil. Inténtalo de nuevo.');
     } finally {
       setLoading(false);
     }
@@ -217,15 +215,15 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const getReasonBanner = () => {
     switch (reason) {
       case 'publish':
-        return 'Crea tu cuenta oficial para lanzar ráfagas y confesiones en El Patio.';
+        return 'Crea tu cuenta oficial para proponer planes y quedadas en El Patio.';
       case 'vote':
-        return 'Crea tu cuenta de estudiante para votar en las encuestas de tu facultad.';
+        return 'Crea tu cuenta para votar en las encuestas de tu campus y zona.';
       case 'chat':
-        return 'Verifícate como estudiante para conectar de tú a tú por chat.';
+        return 'Activa tu cuenta para conectar de tú a tú por chat privado.';
       case 'profile':
-        return 'Crea tu credencial de estudiante para desbloquear todas las funciones.';
+        return 'Crea tu cuenta para desbloquear todas las funciones de El Patio.';
       default:
-        return 'Desbloquea el feed completo, ráfagas, encuestas y chats creando tu cuenta.';
+        return 'Desbloquea todos los planes universitarios, comentarios y quedadas creando tu cuenta.';
     }
   };
 
@@ -300,7 +298,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                       style={styles.textInput}
                       value={alias}
                       onChangeText={setAlias}
-                      placeholder="ej. pato_estudiante"
+                      placeholder="ej. pato_granada"
                       placeholderTextColor="#94A3B8"
                       maxLength={24}
                       autoCapitalize="none"
@@ -330,12 +328,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             {/* ================= STEP 2: CAMPUS & FACULTAD ================= */}
             {step === 2 && (
               <View style={styles.stepContainer}>
-                <Text style={styles.title}>2. ¿Dónde estudias?</Text>
+                <Text style={styles.title}>2. ¿Dónde estás o qué estudias?</Text>
                 <Text style={styles.subtitle}>
-                  Para mostrarte las ráfagas y el aforo en directo de tus bibliotecas habituales.
+                  Para mostrarte los planes universitarios, quedadas y aforo en directo de tus facultades habituales.
                 </Text>
 
-                <Text style={styles.sectionLabel}>SELECCIONA TU CAMPUS</Text>
+                <Text style={styles.sectionLabel}>SELECCIONA TU CAMPUS O ZONA</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campusPills}>
                   {CAMPUSES.map((c) => {
                     const isSelected = c.id === selectedCampus;
@@ -359,7 +357,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   })}
                 </ScrollView>
 
-                <Text style={[styles.sectionLabel, { marginTop: 20 }]}>TU FACULTAD O ESCUELA</Text>
+                <Text style={[styles.sectionLabel, { marginTop: 20 }]}>TU FACULTAD, ESCUELA O ÁREA</Text>
                 <View style={styles.facultyList}>
                   {currentCampus.faculties.map((fac) => {
                     const isSelected = fac === selectedFaculty;
@@ -388,24 +386,11 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             {/* ================= STEP 3: ELEGIR PATO (AVATAR) ================= */}
             {step === 3 && (
               <View style={styles.stepContainer}>
-                <Text style={styles.title}>3. Elige tu Pato</Text>
+                <Text style={styles.title}>3. Elige tu Pato Mascota</Text>
                 <Text style={styles.subtitle}>
-                  Tu avatar personal con el que publicarás ráfagas y chatearás en El Patio.
+                  Será tu rostro en Patio. Tu identidad real siempre estará oculta bajo el alias y tu pato.
                 </Text>
 
-                {/* Live Preview Card */}
-                <View style={styles.avatarPreview}>
-                  <View style={[styles.avatarCircleLg, { backgroundColor: currentAvatar.bgColor }]}>
-                    <Text style={styles.avatarEmojiLg}>{currentAvatar.emoji}</Text>
-                  </View>
-                  <View style={styles.previewMeta}>
-                    <Text style={styles.previewTitle}>{currentAvatar.name}</Text>
-                    <Text style={styles.previewSubtitle}>@{alias} • {currentCampus.name}</Text>
-                    <Text style={styles.previewDesc}>"{currentAvatar.tagline}"</Text>
-                  </View>
-                </View>
-
-                <Text style={[styles.sectionLabel, { marginTop: 16 }]}>GALERÍA DE PATOS</Text>
                 <View style={styles.avatarGrid}>
                   {DUCK_AVATARS.map((av) => {
                     const isSelected = av.id === selectedAvatarId;
@@ -416,14 +401,15 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                         style={[
                           styles.avatarOption,
                           isSelected && styles.avatarOptionSelected,
+                          { borderColor: isSelected ? THEME.colors.primary : '#E2E8F0' },
                         ]}
-                        activeOpacity={0.7}
+                        activeOpacity={0.8}
                       >
                         <View style={[styles.avatarOptionCircle, { backgroundColor: av.bgColor }]}>
                           <Text style={styles.avatarOptionEmoji}>{av.emoji}</Text>
                         </View>
-                        <View style={styles.avatarOptionInfo}>
-                          <Text style={[styles.avatarOptionName, isSelected && styles.avatarOptionNameSelected]} numberOfLines={1}>
+                        <View style={{ alignItems: 'center' }}>
+                          <Text style={[styles.avatarOptionName, isSelected && { color: THEME.colors.primary, fontWeight: '700' }]}>
                             {av.name}
                           </Text>
                           <Text style={styles.avatarOptionTagline} numberOfLines={1}>
@@ -437,27 +423,27 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               </View>
             )}
 
-            {/* ================= STEP 4: VERIFICACIÓN CORREO UNIVERSITARIO ================= */}
+            {/* ================= STEP 4: VERIFICACIÓN CORREO ================= */}
             {step === 4 && (
               <View style={styles.stepContainer}>
-                <View style={[styles.heroBadge, { backgroundColor: '#FFF1F2', borderColor: '#FECDD3' }]}>
-                  <Text style={styles.heroBadgeEmoji}>🎓</Text>
+                <View style={[styles.heroBadge, { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' }]}>
+                  <Text style={styles.heroBadgeEmoji}>✉️</Text>
                 </View>
-                <Text style={styles.title}>4. Valida tu correo institucional</Text>
+                <Text style={styles.title}>4. Valida tu correo electrónico</Text>
                 <Text style={styles.subtitle}>
-                  Para mantener el Patio exclusivo para estudiantes y libre de spam, introduce tu buzón universitario.
+                  Para mantener El Patio seguro, libre de bots y permitirte recuperar tu pato en cualquier dispositivo.
                 </Text>
 
                 {!isCodeSent ? (
                   <View style={styles.inputCard}>
-                    <Text style={styles.inputLabel}>TU CORREO UNIVERSITARIO</Text>
+                    <Text style={styles.inputLabel}>TU CORREO ELECTRÓNICO</Text>
                     <View style={styles.inputRow}>
                       <Ionicons name="mail-outline" size={20} color="#94A3B8" style={{ marginRight: 8 }} />
                       <TextInput
                         style={styles.textInput}
                         value={ugrEmail}
                         onChangeText={setUgrEmail}
-                        placeholder="tu_usuario@correo.ugr.es"
+                        placeholder="tu_correo@gmail.com"
                         placeholderTextColor="#94A3B8"
                         keyboardType="email-address"
                         autoCapitalize="none"
@@ -467,7 +453,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                     </View>
 
                     <Text style={styles.ugrHintText}>
-                      Introduce tu cuenta universitaria oficial. Se te enviará un código de verificación.
+                      Válido para cualquier correo (Gmail, Outlook, etc.). Te enviaremos un código de verificación.
                     </Text>
 
                     <TouchableOpacity
@@ -531,24 +517,13 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <>
-                          <Ionicons name="checkmark-circle-outline" size={18} color="#FFFFFF" />
-                          <Text style={styles.primaryActionBtnText}>Verificar y activar cuenta</Text>
+                          <Ionicons name="checkmark-done" size={18} color="#FFFFFF" />
+                          <Text style={styles.primaryActionBtnText}>Verificar y continuar</Text>
                         </>
                       )}
                     </TouchableOpacity>
 
-                    <View style={styles.stepFooterRow}>
-                      <TouchableOpacity
-                        onPress={() => {
-                          setIsCodeSent(false);
-                          setUgrCode('');
-                          setDevCode(null);
-                        }}
-                        style={{ paddingVertical: 4 }}
-                      >
-                        <Text style={styles.textLink}>Cambiar correo</Text>
-                      </TouchableOpacity>
-
+                    <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 12 }}>
                       <TouchableOpacity onPress={handleSendUgrCode} style={{ paddingVertical: 4 }}>
                         <Text style={styles.textLink}>Reenviar código</Text>
                       </TouchableOpacity>
@@ -561,9 +536,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             {/* ================= STEP 5: CARNET FINAL LISTO ================= */}
             {step === 5 && (
               <View style={styles.stepContainer}>
-                <Text style={styles.title}>¡Credencial Universitaria Lista!</Text>
+                <Text style={styles.title}>¡Tu Cuenta de Patio está Lista!</Text>
                 <Text style={styles.subtitle}>
-                  Esta es tu tarjeta oficial de estudiante en Patio. Ya tienes visibilidad total y acceso a todas las funciones.
+                  Esta es tu tarjeta oficial en Patio. Ya tienes visibilidad total y acceso a todas las funciones.
                 </Text>
 
                 <View style={styles.cardPass}>
@@ -592,7 +567,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                       {/* Official Verified Pill */}
                       <View style={styles.verifiedPassPill}>
                         <Ionicons name="checkmark-circle" size={14} color="#047857" />
-                        <Text style={styles.verifiedPassPillText}>Estudiante Verificado</Text>
+                        <Text style={styles.verifiedPassPillText}>Miembro Verificado</Text>
                       </View>
                     </View>
                   </View>
@@ -647,7 +622,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 activeOpacity={0.7}
               >
                 <Text style={styles.loginLinkBtnText}>
-                  ¿Ya tienes cuenta de estudiante? <Text style={styles.loginLinkBtnAction}>Inicia sesión</Text>
+                  ¿Ya tienes cuenta en Patio? <Text style={styles.loginLinkBtnAction}>Inicia sesión</Text>
                 </Text>
               </TouchableOpacity>
             )}

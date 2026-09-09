@@ -4,6 +4,7 @@ import {
   User,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signInWithPopup,
   signInWithCredential,
   GoogleAuthProvider,
@@ -16,9 +17,10 @@ interface AuthContextType {
   currentUser: User | null;
   isLoggedIn: boolean;
   authLoading: boolean;
-  loginWithEmail: (email: string, pass: string) => Promise<void>;
-  loginWithGoogle: () => Promise<void>;
-  loginWithApple: () => Promise<void>;
+  loginWithEmail: (email: string, pass: string) => Promise<User>;
+  registerWithEmail: (email: string, pass: string) => Promise<User>;
+  loginWithGoogle: () => Promise<User>;
+  loginWithApple: () => Promise<User>;
   logout: () => Promise<void>;
 }
 
@@ -37,16 +39,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
-  const loginWithEmail = async (email: string, pass: string) => {
+  const loginWithEmail = async (email: string, pass: string): Promise<User> => {
     const cleanEmail = email.trim().toLowerCase();
-    await signInWithEmailAndPassword(auth, cleanEmail, pass);
+    const res = await signInWithEmailAndPassword(auth, cleanEmail, pass);
+    return res.user;
   };
 
-  const loginWithGoogle = async () => {
+  const registerWithEmail = async (email: string, pass: string): Promise<User> => {
+    const cleanEmail = email.trim().toLowerCase();
+    const res = await createUserWithEmailAndPassword(auth, cleanEmail, pass);
+    return res.user;
+  };
+
+  const loginWithGoogle = async (): Promise<User> => {
     if (Platform.OS === 'web') {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
-      await signInWithPopup(auth, provider);
+      const res = await signInWithPopup(auth, provider);
+      return res.user;
     } else {
       // Native iOS
       try {
@@ -63,20 +73,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const idToken = response.data?.idToken || response.idToken;
         if (!idToken) throw new Error('No se pudo obtener el token de Google.');
         const credential = GoogleAuthProvider.credential(idToken);
-        await signInWithCredential(auth, credential);
+        const res = await signInWithCredential(auth, credential);
+        return res.user;
       } catch (err: any) {
-        if (err.code === 'SIGN_IN_CANCELLED' || err.code === '12501') return;
+        if (err.code === 'SIGN_IN_CANCELLED' || err.code === '12501') throw new Error('Operación cancelada');
         throw err;
       }
     }
   };
 
-  const loginWithApple = async () => {
+  const loginWithApple = async (): Promise<User> => {
     if (Platform.OS === 'web') {
       const provider = new OAuthProvider('apple.com');
       provider.addScope('email');
       provider.addScope('name');
-      await signInWithPopup(auth, provider);
+      const res = await signInWithPopup(auth, provider);
+      return res.user;
     } else {
       // Native iOS
       try {
@@ -102,9 +114,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           idToken: credential.identityToken,
         });
 
-        await signInWithCredential(auth, authCredential);
+        const res = await signInWithCredential(auth, authCredential);
+        return res.user;
       } catch (err: any) {
-        if (err.code === 'ERR_REQUEST_CANCELED' || err.code === '1001') return;
+        if (err.code === 'ERR_REQUEST_CANCELED' || err.code === '1001') throw new Error('Operación cancelada');
         throw err;
       }
     }
@@ -121,6 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoggedIn: Boolean(currentUser),
         authLoading,
         loginWithEmail,
+        registerWithEmail,
         loginWithGoogle,
         loginWithApple,
         logout,
