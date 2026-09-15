@@ -13,19 +13,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '../theme/theme';
 import { PlannedEvent, EventAttendee } from '../types';
 import { DUCK_AVATARS } from '../constants/avatars';
+import { DuckAvatarImage } from './DuckAvatarImage';
 
 interface EventAttendeesModalProps {
   visible: boolean;
   event: PlannedEvent | null;
   onClose: () => void;
-  onOpenChatWithAttendee?: (attendee: EventAttendee) => void;
 }
 
 export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
   visible,
   event,
   onClose,
-  onOpenChatWithAttendee,
 }) => {
   if (!event) return null;
 
@@ -42,9 +41,9 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
               <View style={styles.headerTitleCol}>
                 <View style={styles.tagRow}>
                   <View style={styles.fomoBadge}>
-                    <Ionicons name="sparkles" size={12} color="#FFFFFF" />
+                    <Ionicons name="people" size={12} color="#FFFFFF" />
                     <Text style={styles.fomoBadgeText}>
-                      {event.fomoBadge || `${event.attendingCampusDucks} patos confirmados`}
+                      {event.attendingCampusDucks} asistentes confirmados
                     </Text>
                   </View>
                   {friendsCount > 0 && (
@@ -78,7 +77,9 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
             <ScrollView style={styles.attendeesList} showsVerticalScrollIndicator={false}>
               {attendees.length === 0 ? (
                 <View style={styles.emptyState}>
-                  <Text style={styles.emptyEmoji}>🦆</Text>
+                  <View style={{ marginBottom: 10 }}>
+                    <Ionicons name="people-outline" size={36} color="#94A3B8" />
+                  </View>
                   <Text style={styles.emptyTitle}>Sé el primero en apuntarte</Text>
                   <Text style={styles.emptySub}>
                     Confirma asistencia para que tus amigos vean que vas.
@@ -91,11 +92,7 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
 
                   return (
                     <View key={attendee.id} style={styles.attendeeCard}>
-                      <View
-                        style={[styles.avatarCircle, { backgroundColor: avatar.bgColor }]}
-                      >
-                        <Text style={styles.avatarEmoji}>{avatar.emoji}</Text>
-                      </View>
+                      <DuckAvatarImage avatar={avatar} size={40} style={{ marginRight: 12 }} />
 
                       <View style={styles.attendeeInfo}>
                         <View style={styles.aliasRow}>
@@ -107,22 +104,9 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                           )}
                         </View>
                         <Text style={styles.attendeeFaculty} numberOfLines={1}>
-                          {attendee.faculty} • {attendee.joinedAt || 'Apuntado'}
+                          {attendee.userRole === 'external' ? '✨ Comunidad' : '🎓 Estudiante'} • {attendee.joinedAt || 'Apuntado'}
                         </Text>
                       </View>
-
-                      {onOpenChatWithAttendee && (
-                        <TouchableOpacity
-                          style={styles.chatBtn}
-                          onPress={() => {
-                            onClose();
-                            onOpenChatWithAttendee(attendee);
-                          }}
-                        >
-                          <Ionicons name="chatbubble-ellipses" size={14} color={THEME.colors.primary} />
-                          <Text style={styles.chatBtnText}>Hablar</Text>
-                        </TouchableOpacity>
-                      )}
                     </View>
                   );
                 })

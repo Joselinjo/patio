@@ -34,6 +34,9 @@ export const THEME = {
       centro: '#D97706',      // Derecho, Traducción (Ámbar / Terracota)
       pts: '#059669',         // Medicina, Farmacia (Esmeralda)
       aynas: '#DB2777',       // Bellas Artes, Arquitectura (Rosa)
+      jovenes_prof: '#0284C7', // Jóvenes Profesionales (Azul Ejecutivo/Tech)
+      fp: '#0D9488',           // Formación Profesional (Teal / Técnico)
+      ciudad: '#EA580C',       // Granada Ciudad / Ocio (Naranja Granada)
       general: '#A71930',     // Toda Granada / Patio General
     }
   },

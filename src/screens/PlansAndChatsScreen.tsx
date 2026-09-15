@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,392 +15,558 @@ import {
   ActivityIndicator,
   Linking,
   Share,
+  Image,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { THEME } from '../theme/theme';
 import { useProfile } from '../context/ProfileContext';
 import { useAuth } from '../context/AuthContext';
 import {
   INITIAL_PLANNED_EVENTS,
-  INITIAL_DIRECT_CHATS,
   INITIAL_EVENT_PASSPORT,
+  getMergedPassportBadges,
 } from '../constants/plannedEvents';
-import { PlannedEvent, DirectChat, ChatMessage, EventAttendee } from '../types';
-import { DUCK_AVATARS } from '../constants/avatars';
+import { PlannedEvent, EventAttendee, AttendedEventBadge, BurstPost, CampusId } from '../types';
 import { CAMPUSES } from '../constants/campuses';
 import {
   subscribeToMyPlannedEvents,
   fetchPopularZaguanEvents,
+  fetchAllZaguanEvents,
+  getEventWebUrl,
 } from '../services/zaguanEventsService';
-import { ZaguanAuthModal } from '../components/ZaguanAuthModal';
-import { StudentRegistrationModal } from '../components/StudentRegistrationModal';
+import { ZaguanUnifiedAuthModal } from '../components/ZaguanUnifiedAuthModal';
 import { EventAttendeesModal } from '../components/EventAttendeesModal';
 import { CreateBurstModal } from '../components/CreateBurstModal';
 import { EventPassportSection } from '../components/EventPassportSection';
+import { PostCommentsModal } from '../components/PostCommentsModal';
+import { CampusSelectModal } from '../components/CampusSelectModal';
+import { reactToPost } from '../services/postsService';
+import {
+  subscribeToLocalPlans,
+  getLocalCreatedPlansSync,
+  saveLocalCreatedPlan,
+  deleteLocalCreatedPlan,
+  updateLocalPlanReactions,
+  formatCategory,
+  isPlanFromPatio,
+  toggleAttendZaguanSync,
+  isPostAttendedSync,
+  sharePrivatePlanInvitation,
+} from '../services/localPlansService';
+import { MyPlansModal } from '../components/MyPlansModal';
+import { ZaguanEventCard } from '../components/ZaguanEventCard';
+import { checkZaguanAccount, openZaguanDownload } from '../services/zaguanAuthService';
+import { JoinPrivatePlanModal } from '../components/JoinPrivatePlanModal';
+import { SmartEmbedCard } from '../components/SmartEmbedCard';
+import { getWhatsAppLink, getInstagramLink } from '../utils/smartEmbeds';
+import { shareSmartEvent } from '../services/smartLinkService';
 
 interface PlansAndChatsScreenProps {
-  initialMode?: 'attending' | 'chats' | 'passport';
+  initialMode?: 'attending' | 'my_plans' | 'passport' | 'chats';
+  onNavigateToPlans?: () => void;
 }
 
-export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({ initialMode = 'attending' }) => {
-  const { profile } = useProfile();
+export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
+  initialMode = 'attending',
+  onNavigateToPlans,
+}) => {
+  const { profile, saveProfile } = useProfile();
   const { currentUser, isLoggedIn } = useAuth();
-  const isUgrVerified = Boolean(profile?.isUgrVerified);
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isWeb = Platform.OS === 'web';
+  const isMobile = !isWeb || width < 768;
+  const isNarrow = isMobile;
+  const isUserLoggedIn = Boolean(
+    currentUser ||
+    (isLoggedIn && profile?.alias && profile.alias !== 'Invitado' && profile?.onboardingCompleted)
+  );
+  const isZaguanLinked = Boolean((profile?.isZaguanLinked && isUserLoggedIn) || currentUser);
+  const userCampus = CAMPUSES.find((c) => c.id === (profile?.campusId || 'fuentenueva')) || CAMPUSES[0];
 
-  const [activeMode, setActiveMode] = useState<'attending' | 'chats' | 'passport'>(initialMode);
+  const resolvedInitialMode = initialMode === 'chats' ? 'my_plans' : initialMode;
+  const [activeMode, setActiveMode] = useState<'attending' | 'my_plans' | 'passport'>(resolvedInitialMode);
 
   useEffect(() => {
     if (initialMode) {
-      setActiveMode(initialMode);
+      setActiveMode(initialMode === 'chats' ? 'my_plans' : initialMode);
     }
   }, [initialMode]);
-  const [plannedEvents, setPlannedEvents] = useState<PlannedEvent[]>([]);
+
+  const [zaguanEvents, setZaguanEvents] = useState<PlannedEvent[]>([]);
+  const [localPlans, setLocalPlans] = useState<PlannedEvent[]>(() => getLocalCreatedPlansSync());
   const [loadingEvents, setLoadingEvents] = useState(true);
-  const [directChats, setDirectChats] = useState<DirectChat[]>(INITIAL_DIRECT_CHATS);
-  const [eventPassport, setEventPassport] = useState(INITIAL_EVENT_PASSPORT);
+  const [showMyPlansModal, setShowMyPlansModal] = useState(false);
+  const [showCampusSelectModal, setShowCampusSelectModal] = useState(false);
+  const [showJoinCodeModal, setShowJoinCodeModal] = useState(false);
+  const [eventPassport, setEventPassport] = useState<AttendedEventBadge[]>(() =>
+    getMergedPassportBadges(profile?.stamps || [], profile)
+  );
+
+  useEffect(() => {
+    setEventPassport(getMergedPassportBadges(profile?.stamps || [], profile));
+  }, [profile?.stamps, profile?.isZaguanLinked]);
 
   // Modals for Social FOMO and Private Plans
   const [attendeesEvent, setAttendeesEvent] = useState<PlannedEvent | null>(null);
   const [showCreatePlanModal, setShowCreatePlanModal] = useState(false);
+  const [selectedPostForComments, setSelectedPostForComments] = useState<BurstPost | null>(null);
 
   // Auth & Verification Modals
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [showUgrVerifyModal, setShowUgrVerifyModal] = useState(false);
-
-  // Active chat modal state
-  const [selectedChat, setSelectedChat] = useState<DirectChat | null>(null);
-  const [inputText, setInputText] = useState('');
-
-  const displayedEvents = isLoggedIn ? plannedEvents : plannedEvents.slice(0, 2);
-  const hiddenEventsCount = Math.max(0, plannedEvents.length - 2);
+  const [pendingPlanToJoin, setPendingPlanToJoin] = useState<PlannedEvent | null>(null);
 
   useEffect(() => {
-    setLoadingEvents(true);
-
-    if (isLoggedIn && currentUser?.uid) {
-      // Suscripción en tiempo real a los eventos confirmados por este usuario en Zaguán
-      const unsubscribe = subscribeToMyPlannedEvents(
-        currentUser.uid,
-        profile?.campusId,
-        (events) => {
-          setPlannedEvents(events);
-          setLoadingEvents(false);
-        },
-        (err) => {
-          console.warn('Error en suscripción de eventos planeados:', err);
-          setLoadingEvents(false);
-        }
-      );
-      return () => unsubscribe();
-    } else {
-      // Si no ha iniciado sesión, cargamos planes activos de Zaguán para mostrar como sugerencia
-      fetchPopularZaguanEvents(profile?.campusId).then((pop) => {
-        if (pop && pop.length > 0) {
-          setPlannedEvents(pop);
-        } else {
-          setPlannedEvents(INITIAL_PLANNED_EVENTS);
-        }
-        setLoadingEvents(false);
+    if (isUserLoggedIn && pendingPlanToJoin) {
+      saveLocalCreatedPlan({
+        ...pendingPlanToJoin,
+        isConfirmedByMe: true,
+      }).then(() => {
+        Alert.alert(
+          '🎉 ¡Plan Guardado!',
+          `Te has unido con éxito a "${pendingPlanToJoin.title}".`
+        );
+        setPendingPlanToJoin(null);
       });
     }
-  }, [isLoggedIn, currentUser?.uid, profile?.campusId]);
+  }, [isUserLoggedIn, pendingPlanToJoin]);
 
-  const handleSendMessage = () => {
-    if (!inputText.trim() || !selectedChat) return;
+  useEffect(() => {
+    if (currentUser?.email && profile && !profile.isZaguanLinked && currentUser.uid) {
+      saveProfile({ isZaguanLinked: true });
+    }
+  }, [currentUser?.email, currentUser?.uid, profile?.isZaguanLinked]);
 
-    const newMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
-      senderAlias: profile?.alias || 'Yo',
-      text: inputText.trim(),
-      timestamp: 'Ahora',
-      isMe: true,
-    };
+  // Escuchar en tiempo real los planes creados localmente en Patio
+  useEffect(() => {
+    const unsubscribe = subscribeToLocalPlans((newLocalPlans) => {
+      setLocalPlans(newLocalPlans);
+    });
+    return unsubscribe;
+  }, []);
 
-    const updatedMessages = [...selectedChat.messages, newMsg];
-    const updatedChat: DirectChat = {
-      ...selectedChat,
-      lastMessage: newMsg.text,
-      lastMessageTime: 'Ahora',
-      unreadCount: 0,
-      messages: updatedMessages,
-    };
+  // Mis Planes: si el usuario no ha iniciado sesión, no tiene planes asociados
+  const myPlans = useMemo(() => {
+    if (!isUserLoggedIn) {
+      return [];
+    }
+    const confirmedZaguan = zaguanEvents.filter((evt) => evt.isConfirmedByMe === true);
+    const confirmedLocal = localPlans.filter((evt) => evt.isConfirmedByMe !== false);
 
-    setSelectedChat(updatedChat);
-    setDirectChats((prev) =>
-      prev.map((c) => (c.id === selectedChat.id ? updatedChat : c))
-    );
-    setInputText('');
-  };
+    const seenIds = new Set<string>();
+    const combined: PlannedEvent[] = [];
+    for (const item of [...confirmedLocal, ...confirmedZaguan]) {
+      if (!seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        combined.push(item);
+      }
+    }
+    return combined;
+  }, [isUserLoggedIn, localPlans, zaguanEvents]);
 
-  const handleOpenChatWithAttendee = (attendee: EventAttendee) => {
-    if (!profile?.isUgrVerified) {
-      setShowUgrVerifyModal(true);
+  const handleOpenCreatePlan = () => {
+    if (!isUserLoggedIn) {
+      setShowAuthModal(true);
       return;
     }
+    setShowCreatePlanModal(true);
+  };
 
-    const existingChat = directChats.find((c) => c.recipientAlias === attendee.alias);
-    if (existingChat) {
-      setActiveMode('chats');
-      setSelectedChat(existingChat);
+  const handleToggleAttendance = async (event: PlannedEvent, targetState?: boolean) => {
+    if (!isUserLoggedIn) {
+      setShowAuthModal(true);
+      return;
+    }
+    const currentlyAttending = isPostAttendedSync(event.id);
+    const newConfirmed = typeof targetState === 'boolean' ? targetState : !currentlyAttending;
+
+    if (isPlanFromPatio(event)) {
+      if (!newConfirmed) {
+        await deleteLocalCreatedPlan(event.id);
+      } else {
+        await saveLocalCreatedPlan({ ...event, isConfirmedByMe: true });
+      }
+      setLocalPlans((prev) =>
+        prev.map((e) => {
+          if (e.id === event.id) {
+            return {
+              ...e,
+              isConfirmedByMe: newConfirmed,
+              attendingCampusDucks: newConfirmed
+                ? (e.attendingCampusDucks || 0) + 1
+                : Math.max(0, (e.attendingCampusDucks || 1) - 1),
+            };
+          }
+          return e;
+        })
+      );
     } else {
-      const newChat: DirectChat = {
-        id: `chat-${Date.now()}`,
-        recipientAlias: attendee.alias,
-        recipientAvatarId: attendee.avatarId,
-        recipientCampusId: attendee.campusId,
-        recipientFaculty: attendee.faculty,
-        lastMessage: '¡Hola! Vi que te has apuntado al plan en Patio 👋',
-        lastMessageTime: 'Ahora',
-        unreadCount: 0,
-        messages: [
-          {
-            id: `msg-${Date.now()}`,
-            senderAlias: attendee.alias,
-            text: '¡Ey! Vi que vas al plan. ¿Bajas con más gente?',
-            timestamp: 'Ahora',
-            isMe: false,
-          },
-        ],
-      };
-      setDirectChats((prev) => [newChat, ...prev]);
-      setActiveMode('chats');
-      setSelectedChat(newChat);
+      await toggleAttendZaguanSync(event.id, newConfirmed, { ...event, isConfirmedByMe: newConfirmed });
+      setZaguanEvents((prev) =>
+        prev.map((e) => {
+          if (e.id === event.id) {
+            return {
+              ...e,
+              isConfirmedByMe: newConfirmed,
+              attendingCampusDucks: newConfirmed
+                ? e.attendingCampusDucks + 1
+                : Math.max(0, e.attendingCampusDucks - 1),
+            };
+          }
+          return e;
+        })
+      );
     }
   };
 
-  const handlePlanCreated = (newPlan: PlannedEvent) => {
-    setPlannedEvents((prev) => [newPlan, ...prev]);
-    Alert.alert(
-      '¡Plan Creado!',
-      newPlan.isPrivate
-        ? `"${newPlan.title}" creado como plan privado. Código secreto: ${newPlan.invitationCode}`
-        : `"${newPlan.title}" publicado en directo en el Patio de tu campus.`
+  const handleOpenComments = (evt: PlannedEvent) => {
+    if (!isUserLoggedIn) {
+      setShowAuthModal(true);
+      return;
+    }
+    const post: BurstPost = {
+      id: evt.id,
+      authorAlias: evt.hostAlias || profile?.alias || 'Yo',
+      authorAvatarId: 'classic-duck',
+      campusId: evt.myCampus || profile?.campusId || 'fuentenueva',
+      userRole: profile?.userRole || 'student',
+      content: (evt.content && evt.content.trim() !== evt.title.trim()) ? evt.content : '',
+      bgTheme: evt.bgTheme || 'amber',
+      reactions: evt.reactions || { cuacks: 1, fire: 0, skull: 0, coffee: 0 },
+      commentsCount: evt.commentsCount || 0,
+      timeAgo: evt.dateFormatted || 'Hoy',
+      reportsCount: 0,
+      planTitle: evt.title,
+      planLocation: evt.venueName || evt.location,
+      planTime: evt.time || evt.dateFormatted,
+      planCategory: evt.category,
+      attendeesCount: evt.attendingCampusDucks || 1,
+      isAttendingByMe: true,
+      mediaUrl: (evt as any).mediaUrl || evt.imageUrl,
+      poll: evt.poll,
+    };
+    setSelectedPostForComments(post);
+  };
+
+  const handleReaction = async (
+    postId: string,
+    reactionType: 'cuacks' | 'fire' | 'skull' | 'coffee'
+  ) => {
+    if (!isUserLoggedIn) {
+      setShowAuthModal(true);
+      return;
+    }
+    const currentPlan =
+      localPlans.find((p) => p.id === postId) ||
+      zaguanEvents.find((p) => p.id === postId) ||
+      myPlans.find((p) => p.id === postId);
+    const already = currentPlan?.userReactions?.includes(reactionType);
+    const delta = already ? -1 : 1;
+
+    setLocalPlans((prev) =>
+      prev.map((e) => {
+        if (e.id !== postId) return e;
+        const currentReactions = e.reactions || { cuacks: 0, fire: 0, skull: 0, coffee: 0 };
+        const newCount = Math.max(0, (currentReactions[reactionType] || 0) + delta);
+        const newReactions = {
+          ...currentReactions,
+          [reactionType]: newCount,
+        };
+        const newUserReactions = already
+          ? (e.userReactions || []).filter((r) => r !== reactionType)
+          : [...(e.userReactions || []), reactionType];
+        return {
+          ...e,
+          reactions: newReactions,
+          userReactions: newUserReactions,
+        };
+      })
     );
+    setZaguanEvents((prev) =>
+      prev.map((e) => {
+        if (e.id !== postId) return e;
+        const currentReactions = e.reactions || { cuacks: 0, fire: 0, skull: 0, coffee: 0 };
+        const newCount = Math.max(0, (currentReactions[reactionType] || 0) + delta);
+        const newReactions = {
+          ...currentReactions,
+          [reactionType]: newCount,
+        };
+        const newUserReactions = already
+          ? (e.userReactions || []).filter((r) => r !== reactionType)
+          : [...(e.userReactions || []), reactionType];
+        return {
+          ...e,
+          reactions: newReactions,
+          userReactions: newUserReactions,
+        };
+      })
+    );
+    await updateLocalPlanReactions(postId, reactionType, delta);
+    reactToPost(postId, reactionType, delta).catch(() => { });
+  };
+
+  // Explorar muestra exclusivamente los eventos universitarios oficiales de Zaguán
+  const displayedEvents = useMemo(
+    () => zaguanEvents.filter((e) => !isPlanFromPatio(e)),
+    [zaguanEvents]
+  );
+
+  useEffect(() => {
+    let isMounted = true;
+    setLoadingEvents(true);
+
+    // Cargar TODOS los eventos disponibles de Zaguán (activos, no cancelados y futuros)
+    fetchAllZaguanEvents(profile?.campusId, currentUser?.uid)
+      .then((allEvents) => {
+        if (!isMounted) return;
+        const pureZaguan = allEvents.filter((e) => !isPlanFromPatio(e)).map((e) => ({
+          ...e,
+          isConfirmedByMe: isPostAttendedSync(e.id) || Boolean(e.isConfirmedByMe),
+        }));
+        setZaguanEvents(pureZaguan);
+        setLoadingEvents(false);
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        console.warn('Error fetching all Zaguan events:', err);
+        setZaguanEvents(INITIAL_PLANNED_EVENTS.filter((e) => !isPlanFromPatio(e)).map((e) => ({
+          ...e,
+          isConfirmedByMe: isPostAttendedSync(e.id) || Boolean(e.isConfirmedByMe),
+        })));
+        setLoadingEvents(false);
+      });
+
+    // Si el usuario tiene cuenta de Zaguán vinculada, escuchar en tiempo real sus confirmaciones
+    let unsubscribe: (() => void) | undefined;
+    if (isZaguanLinked && currentUser?.uid) {
+      unsubscribe = subscribeToMyPlannedEvents(
+        currentUser.uid,
+        profile?.campusId,
+        (myAttendedEvents) => {
+          if (!isMounted) return;
+          const attendedIds = new Set(myAttendedEvents.map((e) => e.id));
+          setZaguanEvents((prev) =>
+            prev.map((e) => ({
+              ...e,
+              isConfirmedByMe: attendedIds.has(e.id) || e.isConfirmedByMe,
+            }))
+          );
+        }
+      );
+    }
+
+    return () => {
+      isMounted = false;
+      if (unsubscribe) unsubscribe();
+    };
+  }, [isZaguanLinked, currentUser?.uid, profile?.campusId]);
+
+  const handlePlanCreated = (newPlan: PlannedEvent) => {
+    const fullPlan: PlannedEvent = {
+      ...newPlan,
+      isPatioPlan: true,
+      isCreatedByMe: true,
+      isConfirmedByMe: true,
+      hostAlias: profile?.alias || 'Yo',
+    };
+    saveLocalCreatedPlan(fullPlan).catch(() => { });
+    setLocalPlans((prev) => [fullPlan, ...prev.filter((p) => p.id !== fullPlan.id)]);
   };
 
   const handleOpenUpdatedInfo = async (event: PlannedEvent) => {
-    const targetUrl = event.url || event.sourceUrl;
-    if (targetUrl) {
+    const targetUrl = getEventWebUrl(event);
+    if (!targetUrl) return;
+
+    if (Platform.OS === 'web') {
       try {
-        const canOpen = await Linking.canOpenURL(targetUrl);
-        if (canOpen) {
-          await Linking.openURL(targetUrl);
-          return;
-        }
+        window.open(targetUrl, '_blank');
+        return;
       } catch (err) {
-        console.warn('Could not open external URL:', err);
+        console.warn('Could not open in new window:', err);
       }
     }
-
-    // Fallback: Si no tiene URL externa directa, abrir en la web oficial de Zaguán
-    const zaguanUrl = event.zaguanId
-      ? `https://zaguan.es/eventos/${event.zaguanId}`
-      : 'https://zaguan.es';
 
     try {
-      const canOpenZaguan = await Linking.canOpenURL(zaguanUrl);
-      if (canOpenZaguan) {
-        await Linking.openURL(zaguanUrl);
-        return;
-      }
-    } catch {
-      // Ignorar
+      await Linking.openURL(targetUrl);
+    } catch (err) {
+      console.warn('Could not open external URL:', err);
     }
-
-    Alert.alert(
-      'INFO ACTUALIZADA • Zaguán',
-      `${event.title}\n\n📍 Lugar: ${event.venueName || event.location}\n📅 Fecha: ${event.dateFormatted}\n⏰ Hora: ${event.time || 'A confirmar'}\n💶 Entrada: ${event.price || 'Libre'}\n\nDetalles verificados y sincronizados con la app oficial Zaguán.`
-    );
   };
 
   const handleShareEvent = async (event: PlannedEvent) => {
-    const targetUrl =
-      event.url ||
-      event.sourceUrl ||
-      (event.zaguanId ? `https://zaguan.es/eventos/${event.zaguanId}` : 'https://zaguan.es');
-    const campusName =
-      CAMPUSES.find((c) => c.id === (event.myCampus || profile?.campusId))?.name || 'UGR Granada';
-
-    const message = `🦆 ¡Vente a este planazo universitario en Patio!\n\n📌 *${event.title}*\n📍 ${event.venueName || event.location} (${campusName})\n📅 ${event.dateFormatted}${event.time ? ` a las ${event.time}` : ''}\n💶 ${event.price || 'Libre'}\n\n👉 Míralo y apúntate aquí:\n${targetUrl}`;
-
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof navigator !== 'undefined' && navigator.share) {
-          await navigator.share({
-            title: event.title,
-            text: message,
-            url: targetUrl,
-          });
-          return;
-        } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
-          await navigator.clipboard.writeText(message);
-          Alert.alert(
-            '¡Enlace copiado!',
-            'Se ha copiado el plan al portapapeles para enviárselo a tus amigos 💬'
-          );
-          return;
-        }
-      }
-
-      await Share.share({
-        message,
-        title: `Plan: ${event.title}`,
-        url: targetUrl,
-      });
-    } catch (error: any) {
-      if (
-        error?.message &&
-        !error.message.includes('dismissed') &&
-        !error.message.includes('AbortError')
-      ) {
-        console.warn('Error sharing event:', error);
-      }
-    }
+    await shareSmartEvent(event);
   };
 
   const handleFindPeople = (event: PlannedEvent) => {
     setAttendeesEvent(event);
   };
 
-  const handleOpenChat = (chat: DirectChat) => {
-    if (!profile?.isUgrVerified) {
-      setShowUgrVerifyModal(true);
-      return;
-    }
-    setSelectedChat(chat);
-  };
+
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>
-            {Platform.OS === 'web'
-              ? activeMode === 'attending'
-                ? 'Planes & Quedadas'
-                : activeMode === 'chats'
-                  ? 'Tus Mensajes Privados'
-                  : 'Pasaporte de Eventos'
-              : 'Vida Social & Planes'}
-          </Text>
-          <Text style={styles.headerSubtitle}>
-            {activeMode === 'attending'
-              ? 'EVENTOS EN TIEMPO REAL'
-              : activeMode === 'chats'
-                ? 'CHATS Y MENSAJES DIRECTOS'
-                : 'RECUERDOS Y SELLOS ASISTIDOS'}
-          </Text>
+      {/* Header (Visible en Web móvil y desktop; en la app nativa móvil se usa el menú inferior de Mi Zona) */}
+      {(isWeb || !isMobile) && (
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerTitle}>
+              {activeMode === 'attending'
+                ? 'Explorar'
+                : activeMode === 'my_plans'
+                  ? 'Mis Planes'
+                  : 'Pasaporte'}
+            </Text>
+            <Text style={styles.headerSubtitle}>
+              {activeMode === 'attending'
+                ? 'Eventos Importados de Zaguán'
+                : activeMode === 'my_plans'
+                  ? 'Planes Creados y Asistencias'
+                  : 'Recuerdos y Sellos Adquiridos'}
+            </Text>
+          </View>
+
+          <View style={styles.headerRightActions}>
+            {/* Botón directo para abrir el Modal de Mis Planes */}
+            <TouchableOpacity
+              style={[styles.headerMyPlansBtn, !isUserLoggedIn && styles.headerMyPlansBtnDisabled]}
+              onPress={() => {
+                if (!isUserLoggedIn) {
+                  setShowAuthModal(true);
+                  return;
+                }
+                setShowMyPlansModal(true);
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="sparkles" size={14} color="#FFFFFF" />
+              <Text style={styles.headerMyPlansBtnText}>Planes ({myPlans.length})</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      )}
 
-      {/* Triple Toggle Segment (Planeado vs. Mensajes vs. Pasaporte) */}
-      <View style={styles.toggleContainer}>
-        <TouchableOpacity
-          style={[styles.toggleBtn, activeMode === 'attending' && styles.toggleBtnActive]}
-          onPress={() => setActiveMode('attending')}
-          activeOpacity={0.8}
-        >
-          <View style={styles.toggleBtnContent}>
-            <Ionicons
-              name={activeMode === 'attending' ? 'calendar' : 'calendar-outline'}
-              size={15}
-              color={activeMode === 'attending' ? THEME.colors.primary : '#64748B'}
-            />
-            <Text style={[styles.toggleLabel, activeMode === 'attending' && styles.toggleLabelActive]}>
-              Planes
-            </Text>
-            <View style={[styles.badgePill, activeMode === 'attending' && styles.badgePillActive]}>
-              <Text style={[styles.badgeText, activeMode === 'attending' && styles.badgeTextActive]}>
-                {plannedEvents.length}
+      {/* Triple Toggle Segment (Explorar vs. Mis Planes vs. Pasaporte) - Solo en Android (en iOS se accede directo desde la barra de menú inferior Liquid Glass) */}
+      {!isWeb && isMobile && Platform.OS !== 'ios' && (
+        <View style={styles.toggleContainer}>
+          <TouchableOpacity
+            style={[styles.toggleBtn, activeMode === 'attending' && styles.toggleBtnActive]}
+            onPress={() => setActiveMode('attending')}
+            activeOpacity={0.8}
+          >
+            <View style={styles.toggleBtnContent}>
+              <Ionicons
+                name={activeMode === 'attending' ? 'calendar' : 'calendar-outline'}
+                size={14}
+                color={activeMode === 'attending' ? THEME.colors.primary : '#64748B'}
+              />
+              <Text
+                style={[styles.toggleLabel, activeMode === 'attending' && styles.toggleLabelActive]}
+                numberOfLines={1}
+              >
+                Explorar
               </Text>
+              <View style={[styles.badgePill, activeMode === 'attending' && styles.badgePillActive]}>
+                <Text style={[styles.badgeText, activeMode === 'attending' && styles.badgeTextActive]}>
+                  {displayedEvents.length}
+                </Text>
+              </View>
             </View>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.toggleBtn, activeMode === 'chats' && styles.toggleBtnActive]}
-          onPress={() => {
-            if (!isUgrVerified) {
-              setShowUgrVerifyModal(true);
-            } else {
-              setActiveMode('chats');
-            }
-          }}
-          activeOpacity={0.8}
-        >
-          <View style={styles.toggleBtnContent}>
-            <Ionicons
-              name={activeMode === 'chats' ? 'chatbubbles' : 'chatbubbles-outline'}
-              size={15}
-              color={activeMode === 'chats' ? THEME.colors.primary : '#64748B'}
-            />
-            <Text style={[styles.toggleLabel, activeMode === 'chats' && styles.toggleLabelActive]}>
-              Mensajes
-            </Text>
-            <View style={[styles.badgePill, activeMode === 'chats' && styles.badgePillActive]}>
-              <Text style={[styles.badgeText, activeMode === 'chats' && styles.badgeTextActive]}>
-                {isUgrVerified ? directChats.length : '🔒'}
+          <TouchableOpacity
+            style={[styles.toggleBtn, activeMode === 'my_plans' && styles.toggleBtnActive]}
+            onPress={() => setActiveMode('my_plans')}
+            activeOpacity={0.8}
+          >
+            <View style={styles.toggleBtnContent}>
+              <Ionicons
+                name={activeMode === 'my_plans' ? 'bookmark' : 'bookmark-outline'}
+                size={14}
+                color={activeMode === 'my_plans' ? THEME.colors.primary : '#64748B'}
+              />
+              <Text
+                style={[styles.toggleLabel, activeMode === 'my_plans' && styles.toggleLabelActive]}
+                numberOfLines={1}
+              >
+                Mis Planes
               </Text>
+              <View style={[styles.badgePill, activeMode === 'my_plans' && styles.badgePillActive]}>
+                <Text style={[styles.badgeText, activeMode === 'my_plans' && styles.badgeTextActive]}>
+                  {myPlans.length}
+                </Text>
+              </View>
             </View>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.toggleBtn, activeMode === 'passport' && styles.toggleBtnActive]}
-          onPress={() => setActiveMode('passport')}
-          activeOpacity={0.8}
-        >
-          <View style={styles.toggleBtnContent}>
-            <Ionicons
-              name={activeMode === 'passport' ? 'ribbon' : 'ribbon-outline'}
-              size={15}
-              color={activeMode === 'passport' ? '#F59E0B' : '#64748B'}
-            />
-            <Text style={[styles.toggleLabel, activeMode === 'passport' && styles.toggleLabelActive]}>
-              Pasaporte
-            </Text>
-            <View style={[styles.badgePill, activeMode === 'passport' && styles.badgePillActive]}>
-              <Text style={[styles.badgeText, activeMode === 'passport' && styles.badgeTextActive]}>
-                {eventPassport.length}
+          <TouchableOpacity
+            style={[styles.toggleBtn, activeMode === 'passport' && styles.toggleBtnActive]}
+            onPress={() => setActiveMode('passport')}
+            activeOpacity={0.8}
+          >
+            <View style={styles.toggleBtnContent}>
+              <Ionicons
+                name={activeMode === 'passport' ? 'ribbon' : 'ribbon-outline'}
+                size={14}
+                color={activeMode === 'passport' ? '#F59E0B' : '#64748B'}
+              />
+              <Text
+                style={[styles.toggleLabel, activeMode === 'passport' && styles.toggleLabelActive]}
+                numberOfLines={1}
+              >
+                Pasaporte
               </Text>
+              <View style={[styles.badgePill, activeMode === 'passport' && styles.badgePillActive]}>
+                <Text style={[styles.badgeText, activeMode === 'passport' && styles.badgeTextActive]}>
+                  {eventPassport.length}
+                </Text>
+              </View>
             </View>
-          </View>
-        </TouchableOpacity>
-      </View>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* MODE 1: PLANEADO (ZAGUÁN EVENTS & MEETUPS) */}
       {activeMode === 'attending' && (
-        <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-          {!isLoggedIn ? (
-            <TouchableOpacity
-              style={styles.connectPromoCard}
-              onPress={() => setShowAuthModal(true)}
-              activeOpacity={0.8}
-            >
-              <View style={styles.connectPromoLeft}>
-                <View style={styles.connectPromoHeaderRow}>
-                  <View style={styles.promoZaguanTag}>
-                    <Text style={styles.promoZaguanTagText}>ZAGUÁN SYNC</Text>
-                  </View>
-                  <Text style={styles.connectPromoTitle}>¿Asistes a eventos en tu ciudad?</Text>
+        <ScrollView
+          contentContainerStyle={[
+            styles.listContent,
+            Platform.OS === 'ios' && { paddingBottom: 96 + Math.max(insets.bottom, 14) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {!isZaguanLinked ? (
+            <View style={styles.compactZaguanBanner}>
+              <View style={styles.compactZaguanBannerLeft}>
+                <Image
+                  source={require('../../assets/zaguan-icon.png')}
+                  style={styles.compactZaguanLogo}
+                  resizeMode="contain"
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.compactZaguanTitle}>Zaguán • Eventos de Granada</Text>
+                  <Text style={styles.compactZaguanSub} numberOfLines={1}>
+                    Descarga la app oficial para confirmar asistencia y sincronizar planes.
+                  </Text>
                 </View>
-                <Text style={styles.connectPromoDesc}>
-                  Inicia sesión con tu cuenta real de Zaguán para cargar automáticamente tus planes y ver con quién puedes coincidir.
-                </Text>
               </View>
-              <View style={styles.connectPromoBtn}>
-                <Text style={styles.connectPromoBtnText}>Vincular</Text>
-                <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
-              </View>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.compactZaguanBtn}
+                onPress={openZaguanDownload}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="download-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.compactZaguanBtnText}>Descargar</Text>
+              </TouchableOpacity>
+            </View>
           ) : (
             <View style={styles.syncNotice}>
               <Ionicons name="checkmark-circle" size={16} color="#10B981" />
               <Text style={styles.syncNoticeText}>
-                Sincronizado con tu cuenta <Text style={{ fontWeight: '700', color: '#0F172A' }}>{currentUser?.email}</Text>. Los planes marcados con asistencia en Zaguán aparecen aquí en vivo.
+                Sincronizado con <Text style={{ fontWeight: '700', color: '#0F172A' }}>{currentUser?.email}</Text>
               </Text>
             </View>
           )}
@@ -408,343 +574,491 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({ initia
           {loadingEvents ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={THEME.colors.primary} />
-              <Text style={styles.loadingText}>Cargando eventos sincronizados...</Text>
+              <Text style={styles.loadingText}>Cargando eventos de Zaguán...</Text>
             </View>
-          ) : plannedEvents.length === 0 ? (
+          ) : displayedEvents.length === 0 ? (
             <View style={styles.emptyEventsContainer}>
-              <Text style={styles.emptyEmoji}>🎪</Text>
-              <Text style={styles.emptyTitle}>
-                {isLoggedIn ? 'No tienes eventos confirmados en Zaguán' : 'Sin eventos planeados'}
-              </Text>
+              <View style={{ marginBottom: 12 }}>
+                <Ionicons name="calendar-outline" size={38} color="#94A3B8" />
+              </View>
+              <Text style={styles.emptyTitle}>Sin eventos próximos</Text>
               <Text style={styles.emptySubtitle}>
-                {isLoggedIn
-                  ? 'Abre Zaguán y marca "Asistiré" en los eventos culturales, conciertos o fiestas que te interesen para organizarte aquí con compas.'
-                  : 'Inicia sesión con tu cuenta de Zaguán para ver aquí los eventos a los que asistes.'}
+                No hay eventos programados en este momento. Vuelve a consultar pronto.
               </Text>
-              {!isLoggedIn && (
-                <TouchableOpacity
-                  style={styles.emptyActionBtn}
-                  onPress={() => setShowAuthModal(true)}
-                >
-                  <Ionicons name="link-outline" size={16} color="#FFFFFF" />
-                  <Text style={styles.emptyActionBtnText}>Conectar cuenta de Zaguán</Text>
-                </TouchableOpacity>
-              )}
             </View>
           ) : null}
 
           {displayedEvents.map((evt) => (
-            <View key={evt.id} style={styles.eventCard}>
-              <View style={styles.eventCardHeader}>
-                <View style={styles.categoryRow}>
-                  <View style={styles.categoryBadge}>
-                    <Text style={styles.categoryText}>{evt.category}</Text>
-                  </View>
-                  {evt.isPrivate && (
-                    <View style={styles.privateBadge}>
-                      <Ionicons name="lock-closed" size={10} color="#7C3AED" />
-                      <Text style={styles.privateBadgeText}>Privado</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.eventPrice}>{evt.price}</Text>
-              </View>
-
-              {/* Plan Highlight Badge */}
-              {evt.fomoBadge && (
-                <View style={styles.fomoBadgeCard}>
-                  <Ionicons name="sparkles" size={12} color="#D97706" />
-                  <Text style={styles.fomoBadgeCardText}>{evt.fomoBadge}</Text>
-                </View>
-              )}
-
-              <Text style={styles.eventTitle}>{evt.title}</Text>
-
-              <View style={styles.eventMetaRow}>
-                <Ionicons name="calendar-outline" size={14} color="#64748B" />
-                <Text style={styles.eventMetaText}>{evt.dateFormatted} • {evt.time}</Text>
-              </View>
-
-              <View style={styles.eventMetaRow}>
-                <Ionicons name="location-outline" size={14} color="#64748B" />
-                <Text style={styles.eventMetaText}>{evt.venueName} ({evt.location})</Text>
-              </View>
-
-              {/* Social FOMO: Overlapping Avatar Stack of Attendees */}
-              <TouchableOpacity
-                style={styles.attendeesStackRow}
-                onPress={() => handleFindPeople(evt)}
-                activeOpacity={0.8}
-              >
-                <View style={styles.avatarStack}>
-                  {evt.attendees && evt.attendees.length > 0 ? (
-                    evt.attendees.slice(0, 4).map((att, idx) => {
-                      const av =
-                        DUCK_AVATARS.find((a) => a.id === att.avatarId) || DUCK_AVATARS[0];
-                      return (
-                        <View
-                          key={att.id}
-                          style={[
-                            styles.stackedAvatar,
-                            { left: idx * 16, backgroundColor: av.bgColor, zIndex: 10 - idx },
-                          ]}
-                        >
-                          <Text style={styles.stackedEmoji}>{av.emoji}</Text>
-                        </View>
-                      );
-                    })
-                  ) : (
-                    <View style={[styles.stackedAvatar, { left: 0, backgroundColor: '#FEF3C7' }]}>
-                      <Text style={styles.stackedEmoji}>🦆</Text>
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.attendeesLabelCol}>
-                  <Text style={styles.attendeesLabelText} numberOfLines={1}>
-                    {evt.attendees && evt.attendees.length > 0
-                      ? `${evt.attendees[0].alias}${evt.attendingCampusDucks > 1
-                        ? ` y ${evt.attendingCampusDucks - 1} patos más van`
-                        : ' va'
-                      }`
-                      : `${evt.attendingCampusDucks} patos van`}
-                  </Text>
-                  <Text style={styles.attendeesSubText}>Toca para ver quién va o coordinar 💬</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={THEME.colors.primary} />
-              </TouchableOpacity>
-
-              {/* Action Buttons */}
-              <View style={styles.eventActions}>
-                <TouchableOpacity
-                  style={styles.actionPrimaryBtn}
-                  onPress={() => handleOpenUpdatedInfo(evt)}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="open-outline" size={14} color="#FFFFFF" />
-                  <Text style={styles.actionPrimaryText}>INFO ACTUALIZADA</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.actionSecondaryBtn}
-                  onPress={() => handleShareEvent(evt)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="share-social-outline" size={15} color="#0F172A" />
-                  <Text style={styles.actionSecondaryText}>Compartir</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+            <ZaguanEventCard
+              key={evt.id}
+              event={evt}
+              onToggleAttend={handleToggleAttendance}
+              isLoggedIn={Boolean(currentUser || isLoggedIn)}
+              onRequestAuth={() => setShowAuthModal(true)}
+            />
           ))}
 
-          {!isLoggedIn && (
-            <View style={styles.zaguanTierCard}>
-              <View style={styles.zaguanTierTag}>
-                <Text style={styles.zaguanTierTagText}>ACCESO EXCLUSIVO ZAGUÁN</Text>
-              </View>
-              <Text style={styles.zaguanTierTitle}>Instala Zaguán para visibilidad total</Text>
-              <Text style={styles.zaguanTierDesc}>
-                Tan solo los usuarios que instalen y creen cuenta en Zaguán tienen visibilidad total de los eventos a los que asisten, lista completa de compañeros que van al mismo plan y organización de quedadas universitarias.
-              </Text>
-              <TouchableOpacity
-                style={styles.zaguanTierBtn}
-                onPress={() => setShowAuthModal(true)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="link-outline" size={17} color="#FFFFFF" />
-                <Text style={styles.zaguanTierBtnText}>Conectar cuenta de Zaguán</Text>
-              </TouchableOpacity>
-            </View>
-          )}
         </ScrollView>
       )}
 
-      {/* MODE 2: MENSAJES (CHATS PERSONALES DE TÚ A TÚ) */}
-      {activeMode === 'chats' && (
-        <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-          {!isUgrVerified ? (
-            <View style={styles.lockedChatsCard}>
-              <View style={styles.lockedChatsIconCircle}>
-                <Ionicons name="chatbubbles-outline" size={32} color={THEME.colors.primary} />
+      {/* MODE 2: MIS PLANES (IMPORTADOS DE ZAGUÁN + CREADOS EN PATIO) */}
+      {activeMode === 'my_plans' && (
+        <ScrollView
+          contentContainerStyle={[
+            styles.listContent,
+            Platform.OS === 'ios' && { paddingBottom: 96 + Math.max(insets.bottom, 14) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Top Banner Agenda */}
+          <View style={[styles.myPlansBanner, isMobile && styles.myPlansBannerMobile]}>
+            <View style={[styles.myPlansBannerTextWrap, isMobile && styles.myPlansBannerTextWrapMobile]}>
+              <View style={styles.myPlansBannerTagRow}>
+                <Ionicons name="sparkles" size={13} color={THEME.colors.primary} />
+                <Text style={styles.myPlansBannerTagText}>TU AGENDA UNIVERSITARIA</Text>
               </View>
-              <Text style={styles.lockedChatsTitle}>Mensajes privados de tú a tú</Text>
-              <Text style={styles.lockedChatsSubtitle}>
-                Los chats directos requieren una cuenta verificada. Crea tu cuenta para conectar con otros miembros en privado.
+              <Text style={styles.myPlansBannerTitle}>Mis Planes Confirmados</Text>
+              <Text style={styles.myPlansBannerSub}>
+                Eventos a los que asistes y planes organizados por ti.
               </Text>
+            </View>
+            <View style={[styles.myPlansBannerRightActions, isMobile && styles.myPlansBannerRightActionsMobile]}>
               <TouchableOpacity
-                style={styles.lockedChatsBtn}
-                onPress={() => setShowUgrVerifyModal(true)}
-                activeOpacity={0.85}
+                style={styles.joinCodeBannerBtn}
+                onPress={() => setShowJoinCodeModal(true)}
+                activeOpacity={0.8}
               >
-                <Ionicons name="sparkles" size={17} color="#FFFFFF" />
-                <Text style={styles.lockedChatsBtnText}>Crear cuenta gratis</Text>
+                <Ionicons name="key" size={12} color="#7C3AED" />
+                <Text style={styles.joinCodeBannerBtnText}>Unirse con código</Text>
               </TouchableOpacity>
+
+              {userCampus && (
+                <TouchableOpacity
+                  style={[
+                    styles.headerCampusPill,
+                    !isUserLoggedIn && styles.headerCampusPillDisabled,
+                  ]}
+                  onPress={isUserLoggedIn ? () => setShowCampusSelectModal(true) : undefined}
+                  disabled={!isUserLoggedIn}
+                  activeOpacity={isUserLoggedIn ? 0.7 : 1}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  {userCampus.logo ? (
+                    <Image
+                      source={userCampus.logo}
+                      style={[styles.campusLogoMini, !isUserLoggedIn && { opacity: 0.5 }]}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Ionicons name="location-outline" size={12} color={!isUserLoggedIn ? "#94A3B8" : "#64748B"} />
+                  )}
+                  <Text style={[styles.headerCampusText, !isUserLoggedIn && styles.headerCampusTextDisabled]}>
+                    {userCampus.shortName}
+                  </Text>
+                  {isUserLoggedIn && (
+                    <Ionicons name="chevron-down" size={11} color="#64748B" style={{ marginLeft: 1 }} />
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
-          ) : directChats.length === 0 ? (
-            <View style={styles.emptyChatsCard}>
-              <Text style={{ fontSize: 36, marginBottom: 12 }}>💬</Text>
-              <Text style={styles.emptyChatsTitle}>Sin conversaciones activas</Text>
-              <Text style={styles.emptyChatsSubtitle}>
-                Aún no tienes chats abiertos. Puedes conectar en privado con otros miembros desde los eventos planeados.
+          </View>
+
+          {myPlans.length === 0 ? (
+            <View style={[styles.emptyMyPlansCard, isNarrow && { paddingHorizontal: 16, paddingVertical: 22 }]}>
+              <Text style={styles.emptyMyPlansTitle}>
+                {!isUserLoggedIn ? 'Tu espacio de planes universitarios' : 'Aún no tienes planes guardados'}
               </Text>
-            </View>
-          ) : (
-            <>
-              <View style={styles.chatPrivacyNote}>
-                <Ionicons name="lock-closed-outline" size={14} color="#64748B" />
-                <Text style={styles.chatPrivacyText}>
-                  Los chats son de tú a tú y están protegidos por el anonimato de Patio.
-                </Text>
-              </View>
-              {directChats.map((chat) => {
-                const avatar = DUCK_AVATARS.find((a) => a.id === chat.recipientAvatarId) || DUCK_AVATARS[0];
+              <Text style={[styles.emptyMyPlansSubtitle, !isUserLoggedIn && { maxWidth: 460, marginBottom: 14 }]}>
+                {!isUserLoggedIn
+                  ? 'Al iniciar sesión desbloqueas el acceso a:'
+                  : 'Explora los eventos de Zaguán para apuntarte, o crea tu propio plan para tu campus.'}
+              </Text>
 
-                return (
-                  <TouchableOpacity
-                    key={chat.id}
-                    style={styles.chatRow}
-                    onPress={() => handleOpenChat(chat)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.chatAvatar, { backgroundColor: avatar.bgColor }]}>
-                      <Text style={styles.chatAvatarEmoji}>{avatar.emoji}</Text>
+              {!isUserLoggedIn && (
+                <View style={styles.guestSchemeContainer}>
+                  <View style={styles.guestSchemeItem}>
+                    <View style={[styles.guestSchemeIconBox, { backgroundColor: '#EFF6FF' }]}>
+                      <Ionicons name="calendar" size={18} color="#2563EB" />
                     </View>
-
-                    <View style={styles.chatInfo}>
-                      <View style={styles.chatInfoTop}>
-                        <Text style={styles.chatAlias}>@{chat.recipientAlias}</Text>
-                        <Text style={styles.chatTime}>{chat.lastMessageTime}</Text>
-                      </View>
-
-                      {chat.relatedEventTitle ? (
-                        <View style={styles.eventPill}>
-                          <Ionicons name="calendar" size={10} color={THEME.colors.primary} />
-                          <Text style={styles.eventPillText} numberOfLines={1}>{chat.relatedEventTitle}</Text>
-                        </View>
-                      ) : null}
-
-                      <Text style={styles.chatLastMessage} numberOfLines={1}>
-                        {chat.lastMessage}
+                    <View style={styles.guestSchemeContent}>
+                      <Text style={styles.guestSchemeTitle}>Agenda Personal de Eventos</Text>
+                      <Text style={styles.guestSchemeDesc}>
+                        Seguimiento de eventos a los que marques tu asistencia.
                       </Text>
                     </View>
+                  </View>
 
-                    {chat.unreadCount > 0 && (
-                      <View style={styles.unreadDot} />
+                  <View style={styles.guestSchemeItem}>
+                    <View style={[styles.guestSchemeIconBox, { backgroundColor: '#F5F3FF' }]}>
+                      <Ionicons name="sparkles" size={18} color="#7C3AED" />
+                    </View>
+                    <View style={styles.guestSchemeContent}>
+                      <Text style={styles.guestSchemeTitle}>Gestión de Planes</Text>
+                      <Text style={styles.guestSchemeDesc}>
+                        Crea y gestiona planes en tu campus, ya sean públicos o privados.
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.guestSchemeItem}>
+                    <View style={[styles.guestSchemeIconBox, { backgroundColor: '#ECFDF5' }]}>
+                      <Ionicons name="people" size={18} color="#059669" />
+                    </View>
+                    <View style={styles.guestSchemeContent}>
+                      <Text style={styles.guestSchemeTitle}>Comunidad Universitaria</Text>
+                      <Text style={styles.guestSchemeDesc}>
+                        Ve a planes con tus amigos y queda con ellos en el punto de encuentro.
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              )}
+
+              <View style={styles.emptyMyPlansActions}>
+                {isUserLoggedIn ? (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.emptyMyPlansPrimaryBtn, isNarrow && { flex: 1, minWidth: 140 }]}
+                      onPress={handleOpenCreatePlan}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="add-circle" size={17} color="#FFFFFF" />
+                      <Text style={styles.emptyMyPlansPrimaryText} numberOfLines={1}>Publicar un Plan</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.emptyMyPlansSecondaryBtn, isNarrow && { flex: 1, minWidth: 140 }]}
+                      onPress={() => {
+                        setActiveMode('attending');
+                        if (onNavigateToPlans) {
+                          onNavigateToPlans();
+                        }
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="search-outline" size={15} color="#0F172A" />
+                      <Text style={styles.emptyMyPlansSecondaryText} numberOfLines={1}>Explorar Eventos</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.emptyMyPlansPrimaryBtn, isNarrow && { flex: 1, minWidth: 135 }]}
+                      onPress={() => {
+                        setActiveMode('attending');
+                        if (onNavigateToPlans) {
+                          onNavigateToPlans();
+                        }
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="search-outline" size={16} color="#FFFFFF" />
+                      <Text style={styles.emptyMyPlansPrimaryText} numberOfLines={1}>Explorar Eventos</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
+            </View>
+          ) : (
+            myPlans.map((evt: PlannedEvent) => {
+              const isCreated = Boolean(
+                evt.isCreatedByMe ||
+                (profile?.alias && profile.alias !== 'Invitado' && evt.hostAlias === profile.alias) ||
+                evt.isPrivate ||
+                evt.id.startsWith('pe-user-')
+              );
+              const isPatioPlan = isPlanFromPatio(evt);
+              const cardCampus = isPatioPlan
+                ? (CAMPUSES.find((c) => c.id === evt.myCampus) || CAMPUSES.find((c) => c.id === profile?.campusId) || CAMPUSES[0])
+                : null;
+              const displayDateTime = evt.dateFormatted
+                ? (evt.time && !evt.dateFormatted.includes(evt.time) ? `${evt.dateFormatted} • ${evt.time}` : evt.dateFormatted)
+                : (evt.time || 'Hoy');
+
+              return (
+                <View key={evt.id} style={styles.eventCard}>
+                  <View style={[styles.eventCardInner, isNarrow && styles.eventCardInnerNarrow]}>
+                    {/* En móvil / web móvil: Foto horizontal arriba sin recortar ni aplastar */}
+                    {Boolean(evt.imageUrl) && isNarrow && (
+                      <View style={styles.eventCardTopPhotoWrap}>
+                        <Image
+                          source={{ uri: evt.imageUrl }}
+                          style={styles.eventCardPhotoBackdrop as any}
+                          resizeMode="cover"
+                          blurRadius={Platform.OS === 'web' ? 14 : 8}
+                        />
+                        <View style={styles.eventCardPhotoOverlay} />
+                        <Image
+                          source={{ uri: evt.imageUrl }}
+                          style={styles.eventCardTopPhoto as any}
+                          resizeMode="contain"
+                        />
+                      </View>
                     )}
-                  </TouchableOpacity>
-                );
-              })}
-            </>
+                    <View style={styles.eventCardLeftCol}>
+                      <View style={styles.eventCardHeader}>
+                        <View style={styles.categoryRow}>
+                          {isCreated ? (
+                            <View style={styles.patioBadge}>
+                              <Ionicons name="star" size={10} color="#D97706" />
+                              <Text style={styles.patioBadgeText}>
+                                {evt.isPrivate ? 'Plan Privado' : 'Creado por ti'}
+                              </Text>
+                            </View>
+                          ) : isPatioPlan ? (
+                            <View style={styles.patioBadge}>
+                              <Ionicons name="people" size={10} color="#0284C7" />
+                              <Text style={[styles.patioBadgeText, { color: '#0369A1' }]}>
+                                Quedada Patio
+                              </Text>
+                            </View>
+                          ) : (
+                            <View style={styles.myPlansZaguanBadge}>
+                              <Ionicons name="checkmark-circle" size={11} color="#166534" />
+                              <Text style={styles.myPlansZaguanBadgeText}>De Zaguán</Text>
+                            </View>
+                          )}
+                          <View style={styles.categoryBadge}>
+                            <Text style={styles.categoryText}>{formatCategory(evt.category)}</Text>
+                          </View>
+
+                          {evt.isPrivate && evt.invitationCode && (
+                            <TouchableOpacity
+                              style={styles.codeHeaderBadge}
+                              onPress={() => sharePrivatePlanInvitation(evt)}
+                              activeOpacity={0.7}
+                            >
+                              <Ionicons name="key-outline" size={11} color="#7C3AED" />
+                              <Text style={styles.codeHeaderBadgeText}>
+                                Código: <Text style={{ fontWeight: '800' }}>{evt.invitationCode}</Text>
+                              </Text>
+                              <Ionicons name="share-social-outline" size={10} color="#7C3AED" />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+
+                        {cardCampus && (
+                          <View style={[styles.campusPill, isNarrow && styles.campusPillNarrow]}>
+                            {cardCampus.logo ? (
+                              <Image source={cardCampus.logo} style={styles.campusLogoMini} resizeMode="contain" />
+                            ) : (
+                              <Ionicons name="location-outline" size={12} color="#64748B" />
+                            )}
+                            {!isNarrow && <Text style={styles.campusText}>{cardCampus.shortName}</Text>}
+                          </View>
+                        )}
+                      </View>
+
+                      <Text style={styles.eventTitle}>{evt.title}</Text>
+
+                      {Boolean(evt.venueName || evt.location || displayDateTime) && (
+                        <View style={styles.planMetaRow}>
+                          {Boolean(evt.venueName || evt.location) && (
+                            <View style={styles.planMetaItem}>
+                              <Ionicons name="location-sharp" size={13} color="#D97706" />
+                              <Text style={styles.planMetaText} numberOfLines={2}>
+                                {evt.venueName || evt.location}
+                              </Text>
+                            </View>
+                          )}
+                          {Boolean(displayDateTime) && (
+                            <View style={styles.planMetaItem}>
+                              <Ionicons name="time" size={13} color="#64748B" />
+                              <Text style={styles.planMetaText} numberOfLines={1}>
+                                {displayDateTime}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      )}
+
+                      {/* Descripción del Plan: solo para publicaciones de Patio */}
+                      {Boolean(isPatioPlan && evt.content && evt.content.trim() !== (evt.title || '').trim()) && (
+                        <Text style={styles.planContent}>{evt.content}</Text>
+                      )}
+
+                      {/* Enlace Inteligente de Plataforma Externa (Smart Embed: solo para embeds especiales o planes de Patio) */}
+                      {Boolean(evt.smartEmbedUrl || (isPatioPlan && evt.url)) && (
+                        <SmartEmbedCard url={evt.smartEmbedUrl || evt.url} />
+                      )}
+
+                      {isPatioPlan ? (
+                        <View style={[styles.patioActionsContainer, isNarrow && { gap: 6 }]}>
+                          {/* Compartir */}
+                          <TouchableOpacity
+                            style={[styles.actionSecondaryBtn, isNarrow && styles.actionSecondaryBtnNarrow]}
+                            onPress={() => handleShareEvent(evt)}
+                            activeOpacity={0.7}
+                          >
+                            <Ionicons name="share-social-outline" size={14} color="#0F172A" />
+                            {!isNarrow && <Text style={styles.actionSecondaryText}>Compartir</Text>}
+                          </TouchableOpacity>
+
+                          {/* Contacto Directo 1-Clic: WhatsApp */}
+                          {evt.contactMethod === 'whatsapp' && Boolean(evt.contactValue) && (
+                            <TouchableOpacity
+                              style={[styles.directContactBtn, styles.directContactBtnWhatsApp]}
+                              onPress={async () => {
+                                const waUrl = getWhatsAppLink(evt.contactValue!, evt.title);
+                                try {
+                                  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                                    window.open(waUrl, '_blank');
+                                    return;
+                                  }
+                                  await Linking.openURL(waUrl);
+                                } catch {
+                                  Alert.alert('Error', 'No se pudo abrir WhatsApp');
+                                }
+                              }}
+                              activeOpacity={0.8}
+                            >
+                              <Ionicons name="logo-whatsapp" size={13} color="#FFFFFF" />
+                              <Text style={styles.directContactBtnText}>WhatsApp</Text>
+                            </TouchableOpacity>
+                          )}
+
+                          {/* Contacto Directo 1-Clic: Instagram */}
+                          {evt.contactMethod === 'instagram' && Boolean(evt.contactValue) && (
+                            <TouchableOpacity
+                              style={[styles.directContactBtn, styles.directContactBtnInstagram]}
+                              onPress={async () => {
+                                const instaUrl = getInstagramLink(evt.contactValue!);
+                                try {
+                                  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                                    window.open(instaUrl, '_blank');
+                                    return;
+                                  }
+                                  await Linking.openURL(instaUrl);
+                                } catch {
+                                  Alert.alert('Error', 'No se pudo abrir Instagram');
+                                }
+                              }}
+                              activeOpacity={0.8}
+                            >
+                              <Ionicons name="logo-instagram" size={13} color="#FFFFFF" />
+                              <Text style={styles.directContactBtnText}>
+                                {isNarrow ? 'Insta' : `@${(evt.contactValue || '').replace(/^@/, '')}`}
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+
+                          <View style={{ flex: 1 }} />
+
+                          {/* Eliminar / Desapuntarme */}
+                          <TouchableOpacity
+                            style={[styles.unattendSmallBtn, isNarrow && styles.unattendSmallBtnNarrow]}
+                            onPress={() => handleToggleAttendance(evt, false)}
+                            activeOpacity={0.7}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Ionicons name="trash-outline" size={15} color="#EF4444" />
+                          </TouchableOpacity>
+                        </View>
+                      ) : (() => {
+                        const hasWebUrl = Boolean(getEventWebUrl(evt));
+                        return (
+                          <View style={styles.eventActions}>
+                            <TouchableOpacity
+                              style={[
+                                styles.actionSecondaryBtn,
+                                !hasWebUrl && styles.actionBtnDisabled,
+                                isNarrow && styles.actionSecondaryBtnNarrow,
+                              ]}
+                              onPress={hasWebUrl ? () => handleShareEvent(evt) : undefined}
+                              activeOpacity={hasWebUrl ? 0.7 : 1}
+                              disabled={!hasWebUrl}
+                            >
+                              <Ionicons name="share-social-outline" size={14} color={hasWebUrl ? "#0F172A" : "#94A3B8"} />
+                              {!isNarrow && (
+                                <Text style={[styles.actionSecondaryText, !hasWebUrl && styles.actionTextDisabled]}>Compartir</Text>
+                              )}
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              style={[
+                                styles.actionPrimaryBtn,
+                                { flex: 1 },
+                                !hasWebUrl && styles.actionPrimaryBtnDisabled,
+                              ]}
+                              onPress={hasWebUrl ? () => handleOpenUpdatedInfo(evt) : undefined}
+                              activeOpacity={hasWebUrl ? 0.8 : 1}
+                              disabled={!hasWebUrl}
+                            >
+                              <Ionicons name="open-outline" size={14} color={hasWebUrl ? "#FFFFFF" : "#94A3B8"} />
+                              <Text style={[styles.actionPrimaryText, !hasWebUrl && styles.actionTextDisabled]} numberOfLines={1}>
+                                INFO WEB
+                              </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              style={[styles.unattendSmallBtn, isNarrow && styles.unattendSmallBtnNarrow]}
+                              onPress={() => handleToggleAttendance(evt, false)}
+                              activeOpacity={0.7}
+                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                              <Ionicons name="trash-outline" size={15} color="#EF4444" />
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })()}
+                    </View>
+
+                    {/* En desktop: Foto a la derecha */}
+                    {Boolean(evt.imageUrl) && !isNarrow && (
+                      <View style={styles.eventCardRightPhotoWrap}>
+                        <Image
+                          source={{ uri: evt.imageUrl }}
+                          style={styles.eventCardPhotoBackdrop as any}
+                          resizeMode="cover"
+                          blurRadius={Platform.OS === 'web' ? 14 : 8}
+                        />
+                        <View style={styles.eventCardPhotoOverlay} />
+                        <Image
+                          source={{ uri: evt.imageUrl }}
+                          style={styles.eventCardRightPhoto as any}
+                          resizeMode="contain"
+                        />
+                      </View>
+                    )}
+                  </View>
+                </View>
+              );
+            })
           )}
         </ScrollView>
       )}
 
       {/* MODE 3: PASAPORTE (BIBLIOTECA DE EVENTOS ASISTIDOS & SELLOS) */}
       {activeMode === 'passport' && (
-        <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.listContent,
+            Platform.OS === 'ios' && { paddingBottom: 96 + Math.max(insets.bottom, 14) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
           <EventPassportSection badges={eventPassport} />
         </ScrollView>
       )}
 
-      {/* 1-TO-1 CHAT MODAL */}
-      <Modal
-        visible={Boolean(selectedChat)}
-        animationType="slide"
-        onRequestClose={() => setSelectedChat(null)}
-      >
-        <SafeAreaView style={styles.modalSafe}>
-          {selectedChat && (
-            <KeyboardAvoidingView
-              style={styles.chatContainer}
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            >
-              {/* Chat Window Header */}
-              <View style={styles.chatHeader}>
-                <TouchableOpacity
-                  onPress={() => setSelectedChat(null)}
-                  style={styles.chatBackBtn}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                >
-                  <Ionicons name="chevron-back" size={22} color="#0F172A" />
-                </TouchableOpacity>
-
-                <View style={styles.chatRecipientHeader}>
-                  <Text style={styles.chatRecipientAlias}>@{selectedChat.recipientAlias}</Text>
-                  <Text style={styles.chatRecipientFaculty}>{selectedChat.recipientFaculty}</Text>
-                </View>
-
-                <TouchableOpacity
-                  onPress={() => Alert.alert('Opciones de chat', '¿Deseas bloquear o reportar este usuario?', [{ text: 'Cancelar' }, { text: 'Reportar', style: 'destructive' }])}
-                  style={styles.chatMenuBtn}
-                >
-                  <Ionicons name="ellipsis-vertical" size={18} color="#64748B" />
-                </TouchableOpacity>
-              </View>
-
-              {/* Related Event Notice if any */}
-              {selectedChat.relatedEventTitle && (
-                <View style={styles.chatEventNotice}>
-                  <Ionicons name="calendar-outline" size={13} color={THEME.colors.primary} />
-                  <Text style={styles.chatEventNoticeText}>
-                    Hablando sobre: <Text style={{ fontWeight: '700' }}>{selectedChat.relatedEventTitle}</Text>
-                  </Text>
-                </View>
-              )}
-
-              {/* Message History */}
-              <ScrollView contentContainerStyle={styles.messagesList} showsVerticalScrollIndicator={false}>
-                {selectedChat.messages.map((m) => (
-                  <View
-                    key={m.id}
-                    style={[
-                      styles.msgBubble,
-                      m.isMe ? styles.msgBubbleMe : styles.msgBubbleOther,
-                    ]}
-                  >
-                    <Text style={[styles.msgText, m.isMe && styles.msgTextMe]}>
-                      {m.text}
-                    </Text>
-                    <Text style={[styles.msgTime, m.isMe && styles.msgTimeMe]}>
-                      {m.timestamp}
-                    </Text>
-                  </View>
-                ))}
-              </ScrollView>
-
-              {/* Chat Input Bar */}
-              <View style={styles.chatInputBar}>
-                <TextInput
-                  style={styles.chatTextInput}
-                  value={inputText}
-                  onChangeText={setInputText}
-                  placeholder={`Mensaje a @${selectedChat.recipientAlias}...`}
-                  placeholderTextColor="#94A3B8"
-                  multiline
-                />
-                <TouchableOpacity
-                  style={[styles.chatSendBtn, !inputText.trim() && styles.chatSendBtnDisabled]}
-                  onPress={handleSendMessage}
-                  disabled={!inputText.trim()}
-                >
-                  <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
-            </KeyboardAvoidingView>
-          )}
-        </SafeAreaView>
-      </Modal>
-
-      {/* ZAGUÁN ACCOUNT LINK MODAL */}
-      <ZaguanAuthModal
-        visible={showAuthModal}
-        onClose={() => setShowAuthModal(false)}
+      {/* NUEVO MODAL CON MIS PLANES (ZAGUÁN + PATIO) */}
+      <MyPlansModal
+        visible={showMyPlansModal && isUserLoggedIn}
+        onClose={() => setShowMyPlansModal(false)}
+        plans={myPlans}
+        isLoggedIn={isUserLoggedIn}
+        onRequestAuth={() => setShowAuthModal(true)}
+        onOpenCreatePlan={handleOpenCreatePlan}
+        onToggleAttendance={handleToggleAttendance}
+        onSharePlan={handleShareEvent}
+        onOpenUpdatedInfo={handleOpenUpdatedInfo}
+        onOpenComments={handleOpenComments}
+        onReaction={handleReaction}
       />
 
-      {/* STUDENT REGISTRATION MODAL */}
-      <StudentRegistrationModal
-        visible={showUgrVerifyModal}
-        onClose={() => setShowUgrVerifyModal(false)}
-        reason="chat"
+      {/* ACCESO UNIFICADO ZAGUÁN & PATIO */}
+      <ZaguanUnifiedAuthModal
+        visible={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
       />
 
       {/* SOCIAL FOMO: EVENT ATTENDEES MODAL */}
@@ -752,7 +1066,14 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({ initia
         visible={Boolean(attendeesEvent)}
         event={attendeesEvent}
         onClose={() => setAttendeesEvent(null)}
-        onOpenChatWithAttendee={handleOpenChatWithAttendee}
+      />
+
+      {/* COMENTARIOS PÚBLICOS DEL PLAN */}
+      <PostCommentsModal
+        visible={Boolean(selectedPostForComments)}
+        post={selectedPostForComments}
+        onClose={() => setSelectedPostForComments(null)}
+        onRequireAuth={() => setShowAuthModal(true)}
       />
 
       {/* UNIFIED PUBLICAR PLAN MODAL */}
@@ -761,6 +1082,27 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({ initia
         onClose={() => setShowCreatePlanModal(false)}
         onPlanCreated={handlePlanCreated}
       />
+
+      {/* MODAL PARA CAMBIAR DE CAMPUS */}
+      <CampusSelectModal
+        visible={showCampusSelectModal}
+        onClose={() => setShowCampusSelectModal(false)}
+        currentCampusId={userCampus.id}
+        onSelectCampus={(newCampusId) => {
+          saveProfile({ campusId: newCampusId });
+        }}
+      />
+
+      {/* MODAL PARA CANJEAR / UNIRSE A PLAN PRIVADO CON CÓDIGO */}
+      <JoinPrivatePlanModal
+        visible={showJoinCodeModal}
+        onClose={() => setShowJoinCodeModal(false)}
+        onRequestAuth={(plan) => {
+          if (plan) setPendingPlanToJoin(plan);
+          setShowAuthModal(true);
+        }}
+      />
+
     </SafeAreaView>
   );
 };
@@ -816,59 +1158,69 @@ const styles = StyleSheet.create({
   zaguanBadgeConnectedText: {
     color: '#FFFFFF',
   },
-  connectPromoCard: {
+  compactZaguanBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     marginBottom: 16,
-    borderWidth: 1.5,
-    borderColor: '#FCA5A5',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     ...THEME.shadows.soft,
+    gap: 12,
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+        borderRadius: 18,
+        borderWidth: 0.8,
+        borderColor: 'rgba(226, 232, 240, 0.85)',
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.04,
+        shadowRadius: 12,
+      },
+    }),
   },
-  connectPromoLeft: {
+  compactZaguanBannerLeft: {
     flex: 1,
-    paddingRight: 12,
-  },
-  connectPromoHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+    gap: 10,
   },
-  promoZaguanTag: {
-    backgroundColor: '#A71930',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+  compactZaguanLogo: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
   },
-  promoZaguanTagText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '900',
-  },
-  connectPromoTitle: {
+  compactZaguanTitle: {
     fontSize: 13,
     fontWeight: '800',
     color: '#0F172A',
   },
-  connectPromoDesc: {
-    fontSize: 12,
+  compactZaguanSub: {
+    fontSize: 11.5,
     color: '#64748B',
-    lineHeight: 16,
+    marginTop: 1,
   },
-  connectPromoBtn: {
+  compactZaguanBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
     backgroundColor: '#A71930',
-    paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 10,
-    gap: 4,
+    paddingVertical: 7,
+    borderRadius: 8,
+    ...Platform.select({
+      ios: {
+        backgroundColor: '#8B1A2B',
+        borderRadius: 12,
+      },
+    }),
   },
-  connectPromoBtnText: {
+  compactZaguanBtnText: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '800',
@@ -985,31 +1337,65 @@ const styles = StyleSheet.create({
   toggleContainer: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
-    gap: 10,
+    gap: 6,
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(255, 255, 255, 0.75)',
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: 'rgba(226, 232, 240, 0.6)',
+        paddingHorizontal: 14,
+        paddingTop: 10,
+        paddingBottom: 12,
+      },
+    }),
   },
   toggleBtn: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: THEME.radius.md,
+    minHeight: 54,
+    paddingVertical: 16,
+    paddingHorizontal: 4,
+    borderRadius: 14,
     backgroundColor: '#F1F5F9',
     alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        minHeight: 44,
+        paddingVertical: 10,
+        borderRadius: 14,
+        backgroundColor: 'rgba(241, 245, 249, 0.75)',
+      },
+    }),
   },
   toggleBtnActive: {
     backgroundColor: THEME.colors.primaryLight,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: THEME.colors.primarySoft,
+    ...Platform.select({
+      ios: {
+        backgroundColor: '#FFFFFF',
+        borderColor: 'rgba(226, 232, 240, 0.9)',
+        borderWidth: 0.8,
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.08,
+        shadowRadius: 6,
+      },
+    }),
   },
   toggleBtnContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: 5,
   },
   toggleLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: '#64748B',
   },
@@ -1019,15 +1405,18 @@ const styles = StyleSheet.create({
   },
   badgePill: {
     backgroundColor: '#E2E8F0',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
     borderRadius: THEME.radius.full,
+    minWidth: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badgePillActive: {
     backgroundColor: THEME.colors.primary,
   },
   badgeText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     color: '#475569',
   },
@@ -1038,6 +1427,11 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 14,
     paddingBottom: 40,
+    ...Platform.select({
+      ios: {
+        paddingBottom: 115,
+      },
+    }),
   },
   syncNotice: {
     flexDirection: 'row',
@@ -1058,10 +1452,77 @@ const styles = StyleSheet.create({
   eventCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: THEME.radius.xl,
-    padding: 18,
+    padding: 0,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
+    overflow: 'hidden',
     ...THEME.shadows.subtle,
+  },
+  eventCardInner: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  eventCardInnerNarrow: {
+    flexDirection: 'column',
+  },
+  eventCardTopPhotoWrap: {
+    width: '100%',
+    height: 140,
+    backgroundColor: '#0F172A',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    overflow: 'hidden',
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  eventCardTopPhoto: {
+    width: '100%',
+    height: '100%',
+    zIndex: 2,
+  },
+  eventCardLeftCol: {
+    flex: 1,
+    padding: 16,
+    justifyContent: 'space-between',
+  },
+  eventCardRightPhotoWrap: {
+    width: Platform.OS === 'web' ? 220 : 140,
+    alignSelf: 'stretch',
+    backgroundColor: '#0F172A',
+    borderLeftWidth: 1,
+    borderLeftColor: '#E2E8F0',
+    overflow: 'hidden',
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  eventCardRightPhotoWrapNarrow: {
+    width: 110,
+  },
+  eventCardPhotoBackdrop: {
+    position: 'absolute',
+    top: -12,
+    left: -12,
+    right: -12,
+    bottom: -12,
+    width: '120%',
+    height: '120%',
+    opacity: 0.45,
+  },
+  eventCardPhotoOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.25)',
+  },
+  eventCardRightPhoto: {
+    width: '100%',
+    height: '100%',
+    minHeight: 180,
+    zIndex: 2,
   },
   eventCardHeader: {
     flexDirection: 'row',
@@ -1178,51 +1639,28 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#D97706',
   },
-  attendeesStackRow: {
+  eventBodyRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    marginTop: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 8,
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 14,
+    marginVertical: 4,
   },
-  avatarStack: {
-    flexDirection: 'row',
-    width: 68,
-    height: 28,
-    position: 'relative',
-    alignItems: 'center',
-  },
-  stackedAvatar: {
-    position: 'absolute',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
-  stackedEmoji: {
-    fontSize: 14,
-  },
-  attendeesLabelCol: {
+  eventInfoCol: {
     flex: 1,
   },
-  attendeesLabelText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#0F172A',
+  eventThumbContainer: {
+    width: 104,
+    height: 104,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
-  attendeesSubText: {
-    fontSize: 10,
-    color: '#64748B',
-    marginTop: 1,
+  eventThumbImage: {
+    width: '100%',
+    height: '100%',
   },
   peerBanner: {
     flexDirection: 'row',
@@ -1246,311 +1684,600 @@ const styles = StyleSheet.create({
   },
   eventActions: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
   },
   actionPrimaryBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     backgroundColor: THEME.colors.primary,
-    height: 42,
+    height: 38,
     borderRadius: THEME.radius.md,
+    paddingHorizontal: 8,
+  },
+  actionPrimaryBtnNarrow: {
+    flexGrow: 0,
+    flexShrink: 0,
+    width: 38,
+    height: 38,
+    minWidth: 38,
+    minHeight: 38,
+    paddingHorizontal: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   actionPrimaryText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   actionSecondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
     backgroundColor: '#F1F5F9',
-    paddingHorizontal: 16,
-    height: 42,
+    paddingHorizontal: 12,
+    height: 38,
     borderRadius: THEME.radius.md,
   },
+  actionSecondaryBtnNarrow: {
+    width: 38,
+    height: 38,
+    minWidth: 38,
+    minHeight: 38,
+    paddingHorizontal: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   actionSecondaryText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: '#0F172A',
   },
-  chatsHeading: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#94A3B8',
-    letterSpacing: 0.8,
-    marginBottom: 4,
-  },
-  chatRow: {
+  headerMyPlansBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    padding: 14,
-    borderRadius: THEME.radius.lg,
+    gap: 6,
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: THEME.radius.full,
+  },
+  headerMyPlansBtnDisabled: {
+    opacity: 0.55,
+  },
+  headerMyPlansBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  actionAttendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    height: 38,
+    borderRadius: THEME.radius.md,
+  },
+  actionAttendBtnActive: {
+    backgroundColor: '#DCFCE7',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 12,
-    ...THEME.shadows.subtle,
+    borderColor: '#BBF7D0',
   },
-  chatAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chatAvatarEmoji: {
-    fontSize: 22,
-  },
-  chatInfo: {
-    flex: 1,
-  },
-  chatInfoTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 3,
-  },
-  chatAlias: {
-    fontSize: 14,
-    fontWeight: '800',
+  actionAttendText: {
+    fontSize: 12,
+    fontWeight: '700',
     color: '#0F172A',
   },
-  chatTime: {
-    fontSize: 11,
-    color: '#94A3B8',
+  actionAttendTextActive: {
+    color: '#166534',
+    fontWeight: '800',
   },
-  eventPill: {
+  myPlansBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    ...THEME.shadows.subtle,
+    gap: 12,
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+        borderRadius: 20,
+        borderWidth: 0.8,
+        borderColor: 'rgba(226, 232, 240, 0.85)',
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.04,
+        shadowRadius: 12,
+      },
+    }),
+  },
+  myPlansBannerMobile: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 12,
+  },
+  myPlansBannerTextWrap: {
+    flex: 1,
+    minWidth: 180,
+  },
+  myPlansBannerTextWrapMobile: {
+    flex: undefined,
+    width: '100%',
+    minWidth: '100%',
+  },
+  myPlansBannerTagRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FFF1F2',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    alignSelf: 'flex-start',
-    marginBottom: 4,
+    marginBottom: 3,
   },
-  eventPillText: {
-    fontSize: 10,
-    fontWeight: '700',
+  myPlansBannerTagText: {
+    fontSize: 10.5,
+    fontWeight: '800',
     color: THEME.colors.primary,
-    maxWidth: 220,
+    letterSpacing: 0.5,
   },
-  chatLastMessage: {
-    fontSize: 13,
-    color: '#64748B',
-  },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: THEME.colors.primary,
-  },
-  chatPrivacyNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-  },
-  chatPrivacyText: {
-    fontSize: 12,
-    color: '#64748B',
-  },
-  modalSafe: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  chatContainer: {
-    flex: 1,
-  },
-  chatHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
-  chatBackBtn: {
-    padding: 4,
-  },
-  chatRecipientHeader: {
-    alignItems: 'center',
-  },
-  chatRecipientAlias: {
-    fontSize: 16,
+  myPlansBannerTitle: {
+    fontSize: 15,
     fontWeight: '800',
     color: '#0F172A',
   },
-  chatRecipientFaculty: {
-    fontSize: 11,
+  myPlansBannerSub: {
+    fontSize: 11.5,
     color: '#64748B',
-    marginTop: 1,
+    marginTop: 2,
+    lineHeight: 16,
   },
-  chatMenuBtn: {
-    padding: 4,
-  },
-  chatEventNotice: {
+  myPlansBannerRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FFF1F2',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#FECDD3',
-  },
-  chatEventNoticeText: {
-    fontSize: 12,
-    color: '#0F172A',
-  },
-  messagesList: {
-    padding: 16,
-    gap: 12,
-  },
-  msgBubble: {
-    maxWidth: '80%',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: THEME.radius.lg,
-  },
-  msgBubbleMe: {
-    alignSelf: 'flex-end',
-    backgroundColor: THEME.colors.primary,
-    borderBottomRightRadius: 4,
-  },
-  msgBubbleOther: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#F1F5F9',
-    borderBottomLeftRadius: 4,
-  },
-  msgText: {
-    fontSize: 14,
-    color: '#0F172A',
-    lineHeight: 20,
-  },
-  msgTextMe: {
-    color: '#FFFFFF',
-  },
-  msgTime: {
-    fontSize: 10,
-    color: '#94A3B8',
-    marginTop: 4,
-    alignSelf: 'flex-end',
-  },
-  msgTimeMe: {
-    color: 'rgba(255,255,255,0.7)',
-  },
-  chatInputBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    gap: 10,
-    backgroundColor: '#FFFFFF',
-  },
-  chatTextInput: {
-    flex: 1,
-    minHeight: 40,
-    maxHeight: 100,
-    backgroundColor: '#F8FAFC',
-    borderRadius: THEME.radius.full,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    fontSize: 14,
-    color: '#0F172A',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  chatSendBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: THEME.colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chatSendBtnDisabled: {
-    opacity: 0.4,
-  },
-  lockedChatsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: THEME.radius.xl,
-    padding: 24,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    marginTop: 20,
-    ...THEME.shadows.soft,
-  },
-  lockedChatsIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#FFF1F2',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  lockedChatsTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  lockedChatsSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 20,
-  },
-  lockedChatsBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: THEME.colors.primary,
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
     gap: 8,
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    flexShrink: 0,
+  },
+  myPlansBannerRightActionsMobile: {
     width: '100%',
-    ...THEME.shadows.soft,
+    justifyContent: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  lockedChatsBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
+  joinCodeBannerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#F5F3FF',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: THEME.radius.full,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(245, 243, 255, 0.9)',
+        borderWidth: 0.8,
+        borderColor: 'rgba(221, 214, 254, 0.8)',
+      },
+    }),
   },
-  emptyChatsCard: {
+  joinCodeBannerBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#7C3AED',
+  },
+  myPlansBannerModalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  myPlansBannerModalBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  emptyMyPlansCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: THEME.radius.xl,
     padding: 32,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: '#E2E8F0',
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: 10,
+    ...THEME.shadows.soft,
+    ...Platform.select({
+      ios: {
+        borderRadius: 22,
+        borderWidth: 0.8,
+        borderColor: 'rgba(226, 232, 240, 0.85)',
+        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.04,
+        shadowRadius: 16,
+      },
+    }),
   },
-  emptyChatsTitle: {
-    fontSize: 16,
+  emptyMyPlansTitle: {
+    fontSize: 17,
     fontWeight: '800',
     color: '#0F172A',
     marginBottom: 6,
+    textAlign: 'center',
   },
-  emptyChatsSubtitle: {
+  emptyMyPlansSubtitle: {
     fontSize: 13,
     color: '#64748B',
     textAlign: 'center',
     lineHeight: 18,
+    marginBottom: 20,
+    maxWidth: 380,
+  },
+  guestSchemeContainer: {
+    width: '100%',
+    maxWidth: 520,
+    marginTop: 6,
+    marginBottom: 22,
+    gap: 10,
+  },
+  guestSchemeItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 12,
+  },
+  guestSchemeIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guestSchemeContent: {
+    flex: 1,
+  },
+  guestSchemeTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 2,
+  },
+  guestSchemeDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 16,
+  },
+  emptyMyPlansActions: {
+    width: '100%',
+    maxWidth: 460,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptyMyPlansPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: THEME.colors.primary,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    ...Platform.select({
+      ios: {
+        backgroundColor: '#8B1A2B',
+        borderRadius: 14,
+        shadowColor: '#8B1A2B',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.25,
+        shadowRadius: 6,
+      },
+    }),
+  },
+  emptyMyPlansPrimaryText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  emptyMyPlansSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(241, 245, 249, 0.85)',
+        borderRadius: 14,
+        borderWidth: 0.6,
+        borderColor: 'rgba(203, 213, 225, 0.7)',
+      },
+    }),
+  },
+  emptyMyPlansSecondaryText: {
+    color: '#0F172A',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  emptyMyPlansJoinBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F5F3FF',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+  },
+  emptyMyPlansJoinText: {
+    color: '#7C3AED',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  patioBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: THEME.radius.full,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  patioBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  myPlansZaguanBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: THEME.radius.full,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  myPlansZaguanBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#166534',
+  },
+  codeHeaderBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F5F3FF',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+  },
+  codeHeaderBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#6D28D9',
+  },
+  planMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  planMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '100%',
+    flexShrink: 1,
+  },
+  planMetaText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+    flexShrink: 1,
+  },
+  planContent: {
+    fontSize: 14.5,
+    fontWeight: '500',
+    color: '#334155',
+    lineHeight: 21,
+    marginBottom: 10,
+  },
+  unattendSmallBtn: {
+    width: 38,
+    height: 38,
+    minWidth: 38,
+    minHeight: 38,
+    borderRadius: THEME.radius.md,
+    backgroundColor: '#FEF2F2',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#FEE2E2',
+    flexShrink: 0,
+  },
+  unattendSmallBtnNarrow: {
+    width: 34,
+    height: 34,
+    minWidth: 34,
+    minHeight: 34,
+    flexShrink: 0,
+  },
+  patioActionsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    flexWrap: 'nowrap',
+  },
+  actionCommentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    flexShrink: 0,
+  },
+  actionCommentBtnNarrow: {
+    width: 34,
+    height: 34,
+    minWidth: 34,
+    minHeight: 34,
+    paddingHorizontal: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  actionCommentText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  attendStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  attendStatusText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerCampusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: THEME.radius.full,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
+  headerCampusText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  headerCampusPillDisabled: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    opacity: 0.45,
+  },
+  headerCampusTextDisabled: {
+    color: '#64748B',
+  },
+  campusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: THEME.radius.full,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+  },
+  campusPillNarrow: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    gap: 0,
+  },
+  campusLogoMini: {
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    backgroundColor: '#FFFFFF',
+  },
+  campusText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  actionBtnDisabled: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+    opacity: 0.45,
+    ...(Platform.OS === 'web' ? { cursor: 'not-allowed' as any } : {}),
+  },
+  actionPrimaryBtnDisabled: {
+    backgroundColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
+    opacity: 0.45,
+    ...(Platform.OS === 'web' ? { cursor: 'not-allowed' as any } : {}),
+  },
+  actionTextDisabled: {
+    color: '#94A3B8',
+  },
+  // Botones de Contacto Directo 1-Clic
+  directContactBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  directContactBtnWhatsApp: {
+    backgroundColor: '#059669',
+  },
+  directContactBtnInstagram: {
+    backgroundColor: '#BE185D',
+  },
+  directContactBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

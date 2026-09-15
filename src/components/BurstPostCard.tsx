@@ -5,80 +5,77 @@ import {
   StyleSheet,
   TouchableOpacity,
   Alert,
+  Image,
+  Platform,
+  Linking,
+  Share,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '../theme/theme';
-import { BurstPost, BurstBgTheme } from '../types';
+import { BurstPost } from '../types';
 import { DUCK_AVATARS } from '../constants/avatars';
+import { DuckAvatarImage } from './DuckAvatarImage';
 import { CAMPUSES } from '../constants/campuses';
+import { SmartEmbedCard } from './SmartEmbedCard';
+import { getWhatsAppLink, getInstagramLink } from '../utils/smartEmbeds';
+import { shareSmartEvent } from '../services/smartLinkService';
 
 interface BurstPostCardProps {
   post: BurstPost;
-  onReact: (postId: string, reactionType: 'cuacks' | 'fire' | 'skull' | 'coffee') => void;
-  onVotePoll: (postId: string, optionId: string) => void;
-  onReport: (postId: string) => void;
+  onReact?: (postId: string, reactionType: 'cuacks' | 'fire' | 'skull' | 'coffee') => void;
+  onVotePoll?: (postId: string, optionId: string) => void;
+  onReport?: (postId: string) => void;
   onPressComments?: (postId: string) => void;
   onToggleAttend?: (postId: string) => void;
+  isLoggedIn?: boolean;
+  onRequestAuth?: () => void;
 }
 
-interface ThemeConfig {
-  bg: string;
-  border: string;
-  accent: string;
-  pollFill: string;
-  activeChipBg: string;
-}
+const CAMPUS_CARD_THEMES: Record<string, { bg: string; border: string }> = {
+  cartuja: { bg: '#FAF5FF', border: '#E9D5FF' },     // soft lavender
+  fuentenueva: { bg: '#F0F7FF', border: '#BFDBFE' }, // soft sky blue
+  centro: { bg: '#FFF5F5', border: '#FECDD3' },      // soft rose
+  pts: { bg: '#F2FDF7', border: '#A7F3D0' },         // soft emerald
+  aynadamar: { bg: '#FFFDF5', border: '#FDE68A' },   // soft amber
+};
 
-const THEME_CONFIGS: Record<BurstBgTheme, ThemeConfig> = {
-  purple: {
-    bg: '#FAF5FF',
-    border: '#E9D5FF',
-    accent: '#7C3AED',
-    pollFill: '#DDD6FE',
-    activeChipBg: '#EDE9FE',
-  },
-  amber: {
-    bg: '#FFFBEB',
-    border: '#FDE68A',
-    accent: '#D97706',
-    pollFill: '#FCD34D',
-    activeChipBg: '#FEF3C7',
-  },
-  crimson: {
-    bg: '#FFF1F2',
-    border: '#FECDD3',
-    accent: '#A71930',
-    pollFill: '#FDA4AF',
-    activeChipBg: '#FFE4E6',
-  },
-  emerald: {
-    bg: '#ECFDF5',
-    border: '#A7F3D0',
-    accent: '#059669',
-    pollFill: '#6EE7B7',
-    activeChipBg: '#D1FAE5',
-  },
-  blue: {
-    bg: '#EFF6FF',
-    border: '#BFDBFE',
-    accent: '#2563EB',
-    pollFill: '#93C5FD',
-    activeChipBg: '#DBEAFE',
-  },
-  slate: {
-    bg: '#F8FAFC',
-    border: '#CBD5E1',
-    accent: '#334155',
-    pollFill: '#E2E8F0',
-    activeChipBg: '#E2E8F0',
-  },
-  white: {
-    bg: '#FFFFFF',
-    border: '#E2E8F0',
-    accent: '#A71930',
-    pollFill: '#FEE2E2',
-    activeChipBg: '#FEE2E2',
-  },
+const getCategoryDisplay = (rawCategory: string): { icon: keyof typeof Ionicons.glyphMap; label: string } => {
+  // Strip emojis from text
+  const clean = rawCategory
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}]/gu, '')
+    .trim();
+
+  const lower = clean.toLowerCase();
+  let icon: keyof typeof Ionicons.glyphMap = 'sparkles-outline';
+
+  if (lower.includes('viaje') || lower.includes('coche') || lower.includes('blabla') || lower.includes('ruta')) {
+    icon = 'car-outline';
+    return { icon, label: 'Viaje' };
+  } else if (lower.includes('café') || lower.includes('cafe') || lower.includes('tapa') || lower.includes('tapeo') || lower.includes('caña') || lower.includes('cerveza') || lower.includes('bar') || lower.includes('chill') || lower.includes('desayuno')) {
+    icon = 'beer-outline';
+    return { icon, label: 'Café' };
+  } else if (lower.includes('comida') || lower.includes('picnic') || lower.includes('paella')) {
+    icon = 'restaurant-outline';
+    return { icon, label: 'Comida' };
+  } else if (lower.includes('fiesta') || lower.includes('noche') || lower.includes('bail') || lower.includes('copas')) {
+    icon = 'moon-outline';
+    return { icon, label: 'Fiesta' };
+  } else if (lower.includes('deport') || lower.includes('aire libre') || lower.includes('gym') || lower.includes('partido') || lower.includes('pádel') || lower.includes('padel')) {
+    icon = 'fitness-outline';
+    return { icon, label: 'Deporte' };
+  } else if (lower.includes('músic') || lower.includes('musica') || lower.includes('conciert') || lower.includes('banda') || lower.includes('jam')) {
+    icon = 'musical-notes-outline';
+    return { icon, label: 'Música' };
+  } else if (lower.includes('cultur') || lower.includes('teatro') || lower.includes('cine') || lower.includes('expo') || lower.includes('arte')) {
+    icon = 'color-palette-outline';
+    return { icon, label: 'Cultura' };
+  } else if (lower.includes('otro')) {
+    icon = 'ellipsis-horizontal-circle-outline';
+    return { icon, label: 'Otros' };
+  }
+
+  return { icon, label: clean || rawCategory };
 };
 
 export const BurstPostCard: React.FC<BurstPostCardProps> = ({
@@ -88,53 +85,90 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
   onReport,
   onPressComments,
   onToggleAttend,
+  isLoggedIn = false,
+  onRequestAuth,
 }) => {
   const avatar = DUCK_AVATARS.find((a) => a.id === post.authorAvatarId) || DUCK_AVATARS[0];
   const campus = CAMPUSES.find((c) => c.id === post.campusId);
-  const theme = THEME_CONFIGS[post.bgTheme] || THEME_CONFIGS.white;
+  const cardTheme = (post.campusId && CAMPUS_CARD_THEMES[post.campusId]) || { bg: '#FFFFFF', border: '#E2E8F0' };
+  const categoryInfo = post.planCategory ? getCategoryDisplay(post.planCategory) : null;
+  const isAttending = Boolean(isLoggedIn && post.isAttendingByMe);
+
+  const { width } = useWindowDimensions();
+  const isMobile = Platform.OS !== 'web' || width < 768;
+
+  const handleRequireAuth = () => {
+    if (onRequestAuth) onRequestAuth();
+  };
+
+  const handleShare = async () => {
+    await shareSmartEvent(post);
+  };
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.bg, borderColor: theme.border }]}>
+    <View style={[styles.card, { backgroundColor: cardTheme.bg, borderColor: cardTheme.border }]}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.authorGroup}>
-          <View style={[styles.avatarCircle, { backgroundColor: avatar.bgColor }]}>
-            <Text style={styles.avatarEmoji}>{avatar.emoji}</Text>
-          </View>
+          <DuckAvatarImage avatar={avatar} size={36} style={{ marginRight: 8 }} />
           <View style={styles.authorMeta}>
             <View style={styles.aliasRow}>
               <Text style={styles.alias}>@{post.authorAlias}</Text>
-              <Text style={styles.separator}>•</Text>
-              <Text style={styles.timeAgo}>{post.timeAgo}</Text>
+              {post.userRole === 'external' ? (
+                <View style={styles.roleBadgeCommunity}>
+                  <Text style={styles.roleBadgeCommunityText}>Comunidad</Text>
+                </View>
+              ) : (
+                <View style={styles.roleBadgeStudent}>
+                  <Text style={styles.roleBadgeStudentText}>Estudiante</Text>
+                </View>
+              )}
             </View>
             <Text style={styles.faculty} numberOfLines={1}>
-              {post.faculty}
+              {post.campusId === 'all'
+                ? 'Toda Granada • Todos los campus'
+                : (campus?.name || 'Campus Universitario')}
             </Text>
           </View>
         </View>
 
-        <View style={styles.headerActions}>
-          {campus && (
-            <View style={[styles.campusPill, { backgroundColor: campus.color + '18', borderColor: campus.color + '40' }]}>
-              <View style={[styles.campusDot, { backgroundColor: campus.color }]} />
-              <Text style={[styles.campusText, { color: campus.color }]}>{campus.name}</Text>
-            </View>
-          )}
-
-          <TouchableOpacity
-            style={styles.moreBtn}
-            onPress={() => onReport(post.id)}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Ionicons name="ellipsis-horizontal" size={16} color={THEME.colors.textMuted} />
-          </TouchableOpacity>
-        </View>
+        {/* Campus pill — solo desktop (en móvil va junto a la categoría) */}
+        {!isMobile && (
+          <View style={[styles.campusPill, post.campusId === 'all' && styles.campusPillAll]}>
+            {post.campusId === 'all' ? (
+              <Ionicons name="globe-outline" size={13} color="#92400E" />
+            ) : campus?.logo ? (
+              <Image source={campus.logo} style={styles.campusLogoMini} resizeMode="contain" />
+            ) : (
+              <Ionicons name="location-outline" size={12} color="#64748B" />
+            )}
+            <Text style={[styles.campusText, post.campusId === 'all' && styles.campusTextAll]}>
+              {post.campusId === 'all' ? 'Toda Granada' : (campus?.shortName || 'Campus')}
+            </Text>
+          </View>
+        )}
       </View>
 
-      {/* Plan Category Badge */}
-      {post.planCategory ? (
-        <View style={styles.planCategoryBadge}>
-          <Text style={styles.planCategoryBadgeText}>{post.planCategory.toUpperCase()}</Text>
+      {/* Plan Category Badge + Campus logo (móvil) */}
+      {(categoryInfo || isMobile) ? (
+        <View style={styles.categoryRow}>
+          {categoryInfo && (
+            <View style={styles.planCategoryBadge}>
+              <Ionicons name={categoryInfo.icon} size={12} color="#475569" />
+              <Text style={styles.planCategoryBadgeText}>{categoryInfo.label.toUpperCase()}</Text>
+            </View>
+          )}
+          {isMobile && (
+            <View style={[styles.campusPill, post.campusId === 'all' && styles.campusPillAll]}>
+              {post.campusId === 'all' ? (
+                <Ionicons name="globe-outline" size={12} color="#92400E" />
+              ) : campus?.logo ? (
+                <Image source={campus.logo} style={styles.campusLogoMini} resizeMode="contain" />
+              ) : (
+                <Ionicons name="location-outline" size={12} color="#64748B" />
+              )}
+            </View>
+          )}
         </View>
       ) : null}
 
@@ -149,7 +183,7 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
           {post.planLocation ? (
             <View style={styles.planMetaItem}>
               <Ionicons name="location-sharp" size={13} color="#D97706" />
-              <Text style={styles.planMetaText} numberOfLines={1}>{post.planLocation}</Text>
+              <Text style={styles.planMetaText} numberOfLines={2}>{post.planLocation}</Text>
             </View>
           ) : null}
           {post.planTime ? (
@@ -162,173 +196,134 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
       )}
 
       {/* Post Content / Details */}
-      <Text style={styles.content}>{post.content}</Text>
-
-      {/* Interactive Poll */}
-      {post.poll && (
-        <View style={styles.pollWrapper}>
-          {post.poll.question ? (
-            <Text style={[styles.pollQuestion, { color: theme.accent }]}>{post.poll.question}</Text>
-          ) : null}
-
-          <View style={styles.pollOptions}>
-            {post.poll.options.map((opt) => {
-              const hasVoted = Boolean(post.poll?.userVotedOptionId);
-              const isMyVote = post.poll?.userVotedOptionId === opt.id;
-              const total = post.poll?.totalVotes || 1;
-              const percent = Math.round((opt.votes / total) * 100);
-
-              return (
-                <TouchableOpacity
-                  key={opt.id}
-                  style={[
-                    styles.pollOptionBtn,
-                    hasVoted && styles.pollOptionBtnVoted,
-                    isMyVote && { borderColor: theme.accent },
-                  ]}
-                  onPress={() => onVotePoll(post.id, opt.id)}
-                  disabled={hasVoted}
-                  activeOpacity={0.75}
-                >
-                  {hasVoted && (
-                    <View
-                      style={[
-                        styles.pollFillBar,
-                        {
-                          width: `${percent}%`,
-                          backgroundColor: isMyVote ? theme.pollFill : '#E2E8F0',
-                          opacity: 0.7,
-                        },
-                      ]}
-                    />
-                  )}
-
-                  <View style={styles.pollOptionContent}>
-                    <Text style={[styles.pollOptionText, isMyVote && { color: theme.accent, fontWeight: '700' }]}>
-                      {isMyVote ? '✓ ' : ''}{opt.text}
-                    </Text>
-                    {hasVoted && (
-                      <Text style={[styles.pollPercent, isMyVote && { color: theme.accent, fontWeight: '800' }]}>
-                        {percent}%
-                      </Text>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <Text style={styles.pollFootnote}>
-            {post.poll.totalVotes} votos • Encuesta anónima
-          </Text>
-        </View>
+      {Boolean(!post.planTitle || (post.content && post.content.trim() !== post.planTitle.trim())) && (
+        <Text style={styles.content}>{post.content}</Text>
       )}
 
-      {/* Expressive Duck Reactions Bar */}
+      {/* Attached Media / GIF */}
+      {post.mediaUrl ? (
+        <Image
+          source={{ uri: post.mediaUrl }}
+          style={styles.postMediaImage}
+          resizeMode="cover"
+        />
+      ) : null}
+
+      {/* Smart Embed de plataforma externa */}
+      {Boolean(post.smartEmbedUrl) && (
+        <SmartEmbedCard url={post.smartEmbedUrl} />
+      )}
+
+      {/* Footer */}
       <View style={styles.footer}>
-        <View style={styles.reactionsBar}>
-          {/* 🦆 Cuack */}
-          <TouchableOpacity
-            style={[
-              styles.reactBtn,
-              post.userReactions?.includes('cuacks') && { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5' },
-            ]}
-            onPress={() => onReact(post.id, 'cuacks')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.reactEmoji}>🦆</Text>
-            <Text style={[
-              styles.reactCount,
-              post.userReactions?.includes('cuacks') && { color: '#A71930', fontWeight: '800' },
-            ]}>
-              {post.reactions.cuacks}
-            </Text>
-          </TouchableOpacity>
-
-          {/* 🔥 Fuego */}
-          <TouchableOpacity
-            style={[
-              styles.reactBtn,
-              post.userReactions?.includes('fire') && { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' },
-            ]}
-            onPress={() => onReact(post.id, 'fire')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.reactEmoji}>🔥</Text>
-            <Text style={[
-              styles.reactCount,
-              post.userReactions?.includes('fire') && { color: '#D97706', fontWeight: '800' },
-            ]}>
-              {post.reactions.fire}
-            </Text>
-          </TouchableOpacity>
-
-          {/* 💀 Muerto / F */}
-          <TouchableOpacity
-            style={[
-              styles.reactBtn,
-              post.userReactions?.includes('skull') && { backgroundColor: '#EDE9FE', borderColor: '#C4B5FD' },
-            ]}
-            onPress={() => onReact(post.id, 'skull')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.reactEmoji}>💀</Text>
-            <Text style={[
-              styles.reactCount,
-              post.userReactions?.includes('skull') && { color: '#7C3AED', fontWeight: '800' },
-            ]}>
-              {post.reactions.skull}
-            </Text>
-          </TouchableOpacity>
-
-          {/* ☕ Cafeína */}
-          <TouchableOpacity
-            style={[
-              styles.reactBtn,
-              post.userReactions?.includes('coffee') && { backgroundColor: '#FEF9C3', borderColor: '#FDE047' },
-            ]}
-            onPress={() => onReact(post.id, 'coffee')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.reactEmoji}>☕</Text>
-            <Text style={[
-              styles.reactCount,
-              post.userReactions?.includes('coffee') && { color: '#854D0E', fontWeight: '800' },
-            ]}>
-              {post.reactions.coffee}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.footerRight}>
-          {/* Attend / RSVP Button */}
+        <View style={styles.actionsRow}>
+          {/* Me apunto */}
           {onToggleAttend && (
             <TouchableOpacity
               style={[
-                styles.attendBtn,
-                post.isAttendingByMe && styles.attendBtnActive,
+                styles.actionAttendBtn,
+                isAttending && styles.actionAttendBtnActive,
               ]}
-              onPress={() => onToggleAttend(post.id)}
-              activeOpacity={0.8}
+              onPress={() => {
+                if (!isLoggedIn) {
+                  handleRequireAuth();
+                  return;
+                }
+                onToggleAttend(post.id);
+              }}
+              activeOpacity={0.7}
             >
-              <Text style={styles.attendEmoji}>🦆</Text>
-              <Text style={[styles.attendText, post.isAttendingByMe && styles.attendTextActive]}>
-                {post.isAttendingByMe ? 'Apuntado' : 'Me apunto'} ({post.attendeesCount || 1})
+              <Ionicons
+                name={isAttending ? "checkmark-circle" : "add-circle-outline"}
+                size={14}
+                color={isAttending ? '#166534' : '#0F172A'}
+              />
+              <Text style={[styles.actionAttendText, isAttending && styles.actionAttendTextActive]}>
+                {isAttending ? '✓ Apuntado' : '+ Me apunto'}
               </Text>
             </TouchableOpacity>
           )}
 
-          {/* Comments Button */}
+          {/* Botón Compartir Plan (a la derecha de apuntarse como Zaguán) */}
           <TouchableOpacity
-            style={styles.commentBtn}
-            onPress={() => onPressComments ? onPressComments(post.id) : null}
+            style={styles.actionShareBtn}
+            onPress={handleShare}
             activeOpacity={0.7}
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={16} color={THEME.colors.textSecondary} />
-            <Text style={styles.commentCount}>
-              {post.commentsCount > 0 ? post.commentsCount : 'Comentar'}
-            </Text>
+            <Ionicons name="share-social-outline" size={14} color="#0F172A" />
+            {!isMobile && <Text style={styles.actionShareText}>Compartir</Text>}
           </TouchableOpacity>
+
+          <View style={{ flex: 1 }} />
+
+          {/* Contacto Directo 1-Clic: WhatsApp */}
+          {post.contactMethod === 'whatsapp' && Boolean(post.contactValue) ? (
+            <TouchableOpacity
+              style={[styles.directContactBtn, styles.directContactBtnWhatsApp]}
+              onPress={async () => {
+                const waUrl = getWhatsAppLink(post.contactValue!, post.planTitle || post.content);
+                try {
+                  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                    window.open(waUrl, '_blank');
+                    return;
+                  }
+                  await Linking.openURL(waUrl);
+                } catch {
+                  Alert.alert('Error', 'No se pudo abrir WhatsApp');
+                }
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="logo-whatsapp" size={13} color="#FFFFFF" />
+              <Text style={styles.directContactBtnText}>WhatsApp</Text>
+            </TouchableOpacity>
+          ) : post.contactMethod === 'instagram' && Boolean(post.contactValue) ? (
+            <TouchableOpacity
+              style={[styles.directContactBtn, styles.directContactBtnInstagram]}
+              onPress={async () => {
+                const instaUrl = getInstagramLink(post.contactValue!);
+                try {
+                  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                    window.open(instaUrl, '_blank');
+                    return;
+                  }
+                  await Linking.openURL(instaUrl);
+                } catch {
+                  Alert.alert('Error', 'No se pudo abrir Instagram');
+                }
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="logo-instagram" size={13} color="#FFFFFF" />
+              <Text style={styles.directContactBtnText}>
+                {isMobile ? 'Insta' : `@${(post.contactValue || '').replace(/^@/, '')}`}
+              </Text>
+            </TouchableOpacity>
+          ) : !post.planTitle ? (
+            /* Comentar: solo para bursts normales sin plan para no saturar con cajas vacías */
+            <TouchableOpacity
+              style={styles.actionCommentBtn}
+              onPress={() => {
+                if (!isLoggedIn) {
+                  handleRequireAuth();
+                  return;
+                }
+                if (onPressComments) onPressComments(post.id);
+              }}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chatbubble-outline" size={14} color="#0F172A" />
+              {isMobile ? (
+                <Text style={styles.actionCommentText}>
+                  {post.commentsCount > 0 ? post.commentsCount : ''}
+                </Text>
+              ) : (
+                <Text style={styles.actionCommentText}>
+                  Comentar{post.commentsCount > 0 ? ` (${post.commentsCount})` : ''}
+                </Text>
+              )}
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
     </View>
@@ -337,11 +332,24 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: THEME.radius.xl,
-    padding: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1.5,
+    borderColor: '#E2E8F0',
     marginBottom: 14,
     ...THEME.shadows.subtle,
+    ...Platform.select({
+      ios: {
+        borderRadius: 22,
+        borderWidth: 0.8,
+        borderColor: 'rgba(226, 232, 240, 0.85)',
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.05,
+        shadowRadius: 16,
+      },
+    }),
   },
   header: {
     flexDirection: 'row',
@@ -381,13 +389,31 @@ const styles = StyleSheet.create({
     color: THEME.colors.text,
     letterSpacing: -0.2,
   },
-  separator: {
-    fontSize: 12,
-    color: THEME.colors.textMuted,
+  roleBadgeStudent: {
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
   },
-  timeAgo: {
-    fontSize: 12,
-    color: THEME.colors.textMuted,
+  roleBadgeStudentText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#2563EB',
+  },
+  roleBadgeCommunity: {
+    backgroundColor: '#F5F3FF',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#EDE9FE',
+  },
+  roleBadgeCommunityText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#7C3AED',
   },
   faculty: {
     fontSize: 11,
@@ -407,144 +433,177 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: THEME.radius.full,
     borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(255, 255, 255, 0.85)',
+        borderWidth: 0.8,
+        borderColor: 'rgba(226, 232, 240, 0.8)',
+      },
+    }),
+  },
+  campusPillAll: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  campusLogoMini: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#FFFFFF',
   },
   campusDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
+    backgroundColor: '#94A3B8',
   },
   campusText: {
     fontSize: 11,
     fontWeight: '700',
+    color: '#334155',
+  },
+  campusTextAll: {
+    color: '#92400E',
+    fontWeight: '800',
   },
   moreBtn: {
     padding: 4,
   },
   content: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
-    color: THEME.colors.text,
-    lineHeight: 23,
+    color: '#1E293B',
+    lineHeight: 22,
     letterSpacing: -0.2,
-    marginBottom: 14,
-  },
-  pollWrapper: {
-    marginBottom: 14,
-    backgroundColor: 'rgba(255,255,255,0.6)',
-    padding: 12,
-    borderRadius: THEME.radius.lg,
-  },
-  pollQuestion: {
-    fontSize: 12,
-    fontWeight: '800',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  pollOptions: {
-    gap: 8,
-  },
-  pollOptionBtn: {
-    height: 42,
-    borderRadius: THEME.radius.md,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
-    overflow: 'hidden',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  pollOptionBtnVoted: {
-    borderColor: 'rgba(0,0,0,0.08)',
-  },
-  pollFillBar: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: THEME.radius.md,
-  },
-  pollOptionContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    zIndex: 1,
-  },
-  pollOptionText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: THEME.colors.text,
-  },
-  pollPercent: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: THEME.colors.textSecondary,
-  },
-  pollFootnote: {
-    fontSize: 11,
-    color: THEME.colors.textMuted,
-    marginTop: 6,
-    marginLeft: 2,
+    marginBottom: 12,
   },
   footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'column',
+    gap: 8,
+    marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.05)',
+    borderTopColor: '#F1F5F9',
   },
-  reactionsBar: {
+  actionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
   },
-  reactBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: THEME.radius.full,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
-  },
-  reactEmoji: {
-    fontSize: 13,
-  },
-  reactCount: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.colors.textSecondary,
-  },
-  commentBtn: {
+  actionAttendBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
     backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: THEME.radius.md,
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(241, 245, 249, 0.85)',
+        borderRadius: 14,
+        borderWidth: 0.6,
+        borderColor: 'rgba(203, 213, 225, 0.7)',
+        paddingHorizontal: 12,
+        height: 38,
+      },
+    }),
   },
-  commentCount: {
+  actionAttendBtnActive: {
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    ...Platform.select({
+      ios: {
+        backgroundColor: '#DCFCE7',
+        borderWidth: 0.8,
+        borderColor: '#86EFAC',
+      },
+    }),
+  },
+  actionAttendText: {
     fontSize: 12,
     fontWeight: '700',
-    color: THEME.colors.textSecondary,
+    color: '#0F172A',
+  },
+  actionAttendTextActive: {
+    color: '#166534',
+    fontWeight: '800',
+  },
+  actionCommentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: THEME.radius.md,
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(241, 245, 249, 0.85)',
+        borderRadius: 14,
+        borderWidth: 0.6,
+        borderColor: 'rgba(203, 213, 225, 0.7)',
+        paddingHorizontal: 12,
+        height: 38,
+      },
+    }),
+  },
+  actionCommentText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  actionShareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: THEME.radius.md,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    ...Platform.select({
+      ios: {
+        backgroundColor: 'rgba(241, 245, 249, 0.85)',
+        borderRadius: 14,
+        borderWidth: 0.6,
+        borderColor: 'rgba(203, 213, 225, 0.7)',
+        paddingHorizontal: 10,
+        height: 38,
+      },
+    }),
+  },
+  actionShareText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
   },
   planCategoryBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(0,0,0,0.06)',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 6,
-    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   planCategoryBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.3,
     color: '#475569',
   },
   planTitle: {
@@ -562,48 +621,47 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.05)',
+    borderBottomColor: '#F1F5F9',
   },
   planMetaItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   planMetaText: {
     fontSize: 12,
     fontWeight: '700',
     color: '#475569',
+    flexShrink: 1,
   },
-  footerRight: {
+  postMediaImage: {
+    width: '100%',
+    height: 180,
+    borderRadius: 12,
+    marginTop: 8,
+    marginBottom: 8,
+    backgroundColor: '#F1F5F9',
+  },
+  // Botones de Contacto Directo 1-Clic
+  directContactBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  attendBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FFFFFF',
+    gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: '#FED7AA',
+    paddingVertical: 6,
+    borderRadius: 8,
   },
-  attendBtnActive: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
+  directContactBtnWhatsApp: {
+    backgroundColor: '#059669',
   },
-  attendEmoji: {
-    fontSize: 13,
+  directContactBtnInstagram: {
+    backgroundColor: '#BE185D',
   },
-  attendText: {
+  directContactBtnText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#D97706',
-  },
-  attendTextActive: {
-    fontWeight: '800',
-    color: '#B45309',
+    color: '#FFFFFF',
   },
 });

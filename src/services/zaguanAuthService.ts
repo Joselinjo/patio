@@ -1,7 +1,37 @@
 import { doc, getDoc, collection, query, where, getDocs, limit, setDoc } from 'firebase/firestore';
 import { User } from 'firebase/auth';
+import { Linking, Platform } from 'react-native';
 import { firestore } from '../config/firebaseSetup';
 import { PatioProfile } from '../types';
+
+export const ZAGUAN_IOS_APP_STORE_URL = 'https://apps.apple.com/es/app/zagu%C3%A1n/id6784697748';
+export const ZAGUAN_WEB_URL = 'https://zaguanapp.com';
+
+/**
+ * Redirige a la descarga o web de Zaguán según la plataforma:
+ * - Si estamos en web: redirige directamente a la web oficial (https://zaguanapp.com).
+ * - Si estamos en iOS: redirige al enlace oficial de App Store (apps.apple.com/es/app/zaguán/id6784697748).
+ * - En otras plataformas: redirige a la web.
+ */
+export async function openZaguanDownload(): Promise<void> {
+  if (Platform.OS === 'web') {
+    try {
+      if (typeof window !== 'undefined' && window.open) {
+        window.open(ZAGUAN_WEB_URL, '_blank');
+        return;
+      }
+    } catch (err) {
+      console.warn('Error al abrir web de Zaguán en navegador:', err);
+    }
+  }
+
+  const targetUrl = Platform.OS === 'ios' ? ZAGUAN_IOS_APP_STORE_URL : ZAGUAN_WEB_URL;
+  try {
+    await Linking.openURL(targetUrl);
+  } catch (err) {
+    console.warn('Error al abrir enlace de Zaguán:', err);
+  }
+}
 
 export interface ZaguanCheckResult {
   hasZaguanAccount: boolean;
@@ -111,27 +141,55 @@ export async function linkZaguanUserToPatio(
   user: User,
   currentProfile: PatioProfile | null,
   zaguanResult: ZaguanCheckResult,
-  saveProfile: (data: Partial<PatioProfile>) => Promise<void>
+  saveProfile: (data: Partial<PatioProfile>) => Promise<void>,
+  customAlias?: string
 ): Promise<PatioProfile> {
-  const email = user.email?.trim().toLowerCase() || currentProfile?.ugrEmail || '';
-  const fallbackAlias = user.displayName
-    ? user.displayName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '')
-    : zaguanResult.zaguanData?.displayName
-    ? zaguanResult.zaguanData.displayName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '')
-    : 'pato_zaguan';
+  // 1. Consultar si ya existe este usuario específico en Firestore 'patioProfiles'
+  let existingPatioData: any = null;
+  try {
+    const docRef = doc(firestore, 'patioProfiles', user.uid);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      existingPatioData = snap.data();
+    }
+  } catch (err) {
+    console.warn('Error fetching user patioProfile:', err);
+  }
+
+  // Priorizar siempre los datos persistidos en Firestore para este usuario específico
+  const isSameUser = currentProfile?.uid === user.uid;
+  const sourceProfile = existingPatioData || (isSameUser ? currentProfile : null);
+  const email = user.email?.trim().toLowerCase() || sourceProfile?.ugrEmail || '';
+
+  // Sellos del usuario: los suyos guardados en Firestore o array vacío [] para cuentas nuevas
+  const userStamps = existingPatioData?.stamps || (isSameUser ? currentProfile?.stamps || [] : []);
+
+  const existingAlias =
+    (sourceProfile?.alias && sourceProfile.alias !== 'Invitado' ? sourceProfile.alias : '') ||
+    (customAlias?.trim() || '');
+  const zaguanAlias = zaguanResult.zaguanData?.displayName || '';
+  const emailAlias = email ? email.split('@')[0] : '';
+  const resolvedAlias = existingAlias || zaguanAlias || emailAlias || 'PatoGranada';
+
+  const isOnboardingDone = Boolean(
+    sourceProfile?.onboardingCompleted ||
+    existingAlias ||
+    zaguanAlias ||
+    (resolvedAlias && resolvedAlias !== 'Invitado')
+  );
 
   const updatedProfile: Partial<PatioProfile> = {
     uid: user.uid,
-    alias: currentProfile?.alias && currentProfile.alias !== 'Invitado' && currentProfile.alias !== 'PatoGranada'
-      ? currentProfile.alias
-      : fallbackAlias || 'pato_granada',
-    avatarId: currentProfile?.avatarId || 'pato-clasico',
-    campusId: currentProfile?.campusId || 'fuentenueva',
-    faculty: currentProfile?.faculty || zaguanResult.zaguanData?.faculty || 'Comunidad General',
-    onboardingCompleted: true,
-    isUgrVerified: true, // Cuenta Patio completamente activa
+    alias: resolvedAlias,
+    avatarId: sourceProfile?.avatarId || 'pato-clasico',
+    campusId: sourceProfile?.campusId || 'fuentenueva',
+    faculty: sourceProfile?.faculty || zaguanResult.zaguanData?.faculty || 'Comunidad General',
+    onboardingCompleted: isOnboardingDone,
+    isUgrVerified: true,
+    isZaguanLinked: Boolean(zaguanResult.hasZaguanAccount),
     ugrEmail: email,
-    ugrVerifiedAt: new Date().toISOString(),
+    ugrVerifiedAt: sourceProfile?.ugrVerifiedAt || new Date().toISOString(),
+    stamps: userStamps, // ¡Sellos estrictamente propios del usuario!
   };
 
   // Guardar en almacenamiento local
@@ -145,6 +203,7 @@ export async function linkZaguanUserToPatio(
       {
         ...updatedProfile,
         email,
+        stamps: userStamps,
         isZaguanLinked: zaguanResult.hasZaguanAccount,
         updatedAt: new Date().toISOString(),
       },
@@ -155,14 +214,15 @@ export async function linkZaguanUserToPatio(
   }
 
   return {
-    alias: updatedProfile.alias || 'pato_granada',
+    alias: updatedProfile.alias || 'Invitado',
     avatarId: updatedProfile.avatarId || 'pato-clasico',
     campusId: updatedProfile.campusId || 'fuentenueva',
     faculty: updatedProfile.faculty || 'Comunidad General',
-    createdAt: currentProfile?.createdAt || new Date().toISOString(),
-    onboardingCompleted: true,
-    isUgrVerified: true,
+    createdAt: sourceProfile?.createdAt || new Date().toISOString(),
+    onboardingCompleted: updatedProfile.onboardingCompleted ?? false,
+    isUgrVerified: Boolean(updatedProfile.isUgrVerified),
     ugrEmail: email,
     ugrVerifiedAt: updatedProfile.ugrVerifiedAt,
+    stamps: userStamps,
   };
 }

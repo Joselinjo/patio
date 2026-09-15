@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,53 +9,67 @@ import {
   TouchableOpacity,
   Linking,
   Alert,
+  Platform,
+  useWindowDimensions,
+  ActivityIndicator,
 } from 'react-native';
-import { Feather, FontAwesome5 } from '@expo/vector-icons';
+import { Feather, FontAwesome5, Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { THEME } from '../theme/theme';
 import { useProfile } from '../context/ProfileContext';
 import { useAuth } from '../context/AuthContext';
 import { DUCK_AVATARS } from '../constants/avatars';
 import { CAMPUSES } from '../constants/campuses';
-import { ZaguanAuthModal } from '../components/ZaguanAuthModal';
-import { StudentRegistrationModal } from '../components/StudentRegistrationModal';
-import { StudentLoginModal } from '../components/StudentLoginModal';
-import { INITIAL_EVENT_PASSPORT } from '../constants/plannedEvents';
+import { ZaguanUnifiedAuthModal } from '../components/ZaguanUnifiedAuthModal';
+import { getMergedPassportBadges } from '../constants/plannedEvents';
+import { DuckAvatarImage } from '../components/DuckAvatarImage';
 
 export const ProfileScreen: React.FC = () => {
+  const { width } = useWindowDimensions();
+  const isMobile = Platform.OS !== 'web' || width < 768;
+
   const { profile, saveProfile, logoutUgr } = useProfile();
   const { currentUser, isLoggedIn, logout } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [showRegistrationModal, setShowRegistrationModal] = useState(false);
-  const [showLoginModal, setShowLoginModal] = useState(false);
-  const [loginModalMode, setLoginModalMode] = useState<'login' | 'register'>('login');
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [showChangeDuckModal, setShowChangeDuckModal] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const isVerified = Boolean(profile?.isUgrVerified);
+  const isVerified = Boolean(
+    profile?.onboardingCompleted &&
+    profile?.alias &&
+    profile.alias !== 'Invitado'
+  );
+  const isZaguanLinked = Boolean(profile?.isZaguanLinked);
+  const displayEmail = profile?.ugrEmail || currentUser?.email || 'Sin correo asociado';
+  const allBadges = useMemo(
+    () => getMergedPassportBadges(profile?.stamps || [], profile),
+    [profile?.stamps, profile?.isZaguanLinked]
+  );
+  const unlockedBadges = useMemo(() => allBadges.filter((b) => !b.isLocked), [allBadges]);
   const avatar = DUCK_AVATARS.find((a) => a.id === profile?.avatarId) || DUCK_AVATARS[0];
   const campus = CAMPUSES.find((c) => c.id === profile?.campusId) || CAMPUSES[0];
 
-  const handleLogoutUgr = () => {
-    Alert.alert(
-      'Cerrar sesión',
-      '¿Deseas cerrar tu sesión y volver a navegar en Modo Invitado?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Cerrar sesión',
-          style: 'destructive',
-          onPress: async () => {
-            await logout();
-            await logoutUgr();
-            Alert.alert('Modo Invitado', 'Has vuelto al modo invitado con visibilidad reducida.');
-          },
-        },
-      ]
-    );
+  const handleLogoutUgr = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logoutUgr();
+      await logout();
+    } catch (err) {
+      console.warn('Error al cerrar sesión:', err);
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   const handleSelectDuck = async (newAvatarId: string) => {
-    await saveProfile({ avatarId: newAvatarId });
+    await saveProfile({
+      uid: currentUser?.uid || profile?.uid,
+      avatarId: newAvatarId,
+    });
     setShowChangeDuckModal(false);
   };
 
@@ -63,22 +77,32 @@ export const ProfileScreen: React.FC = () => {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          Platform.OS === 'ios' && { paddingBottom: 96 + Math.max(insets.bottom, 14) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Profile Hero (Estructura idéntica a Zaguán) */}
         <View style={styles.profileHero}>
           <TouchableOpacity
-            style={[styles.avatarWrapper, { backgroundColor: isVerified ? avatar.bgColor : '#FEF3C7' }]}
+            style={styles.avatarWrapper}
             onPress={() => {
               if (isVerified) {
                 setShowChangeDuckModal(true);
               } else {
-                setLoginModalMode('register');
-                setShowLoginModal(true);
+                setAuthModalMode('register');
+                setShowAuthModal(true);
               }
             }}
             activeOpacity={0.8}
           >
-            <Text style={styles.avatarEmoji}>{isVerified ? avatar.emoji : '🦆'}</Text>
+            {isVerified ? (
+              <DuckAvatarImage avatar={avatar} size={64} showBorder={false} />
+            ) : (
+              <Ionicons name="person-outline" size={26} color="#92400E" />
+            )}
           </TouchableOpacity>
 
           <View style={styles.profileMeta}>
@@ -88,13 +112,13 @@ export const ProfileScreen: React.FC = () => {
 
             <View style={[styles.roleBadge, !isVerified && styles.roleBadgeGuest]}>
               <Text style={[styles.roleBadgeText, !isVerified && styles.roleBadgeTextGuest]}>
-                {isVerified ? 'MIEMBRO VERIFICADO' : 'MODO INVITADO'}
+                {isVerified ? (profile?.userRole === 'external' ? 'NO ESTUDIANTE • COMUNIDAD' : 'ESTUDIANTE • UNIVERSITARIO') : 'MODO INVITADO'}
               </Text>
             </View>
 
             <Text style={styles.subMetaText} numberOfLines={1}>
               {isVerified
-                ? `${campus.name} • ${profile?.faculty || 'Granada'}`
+                ? `${campus.name} • ${profile?.userRole === 'external' ? 'Comunidad' : 'Estudiante'}`
                 : 'Comunidad Patio • Vista Invitado'}
             </Text>
           </View>
@@ -103,81 +127,85 @@ export const ProfileScreen: React.FC = () => {
         {/* Tarjeta Principal (Igual que la Card de Zaguán) */}
         <View style={styles.card}>
           {!isVerified ? (
-            /* SECCIÓN DE INVITADO (Mostrando lo justo) */
-            <View>
-              <View style={styles.guestCardHeader}>
-                <Feather name="shield" size={18} color={THEME.colors.primary} />
-                <Text style={styles.guestCardTitle}>Únete a la comunidad de El Patio</Text>
+            /* SECCIÓN DE INVITADO / SESIÓN PENDIENTE DE CONFIGURAR */
+            isLoggedIn ? (
+              <View>
+                <View style={styles.guestCardHeader}>
+                  <Feather name="check-circle" size={18} color="#166534" />
+                  <Text style={[styles.guestCardTitle, { color: '#166534' }]}>Sesión iniciada con éxito</Text>
+                </View>
+
+                <Text style={styles.guestCardDesc}>
+                  Has conectado con <Text style={{ fontWeight: '700', color: '#0F172A' }}>{currentUser?.email}</Text>. Para publicar y participar en El Patio, elige tu pato y alias.
+                </Text>
+
+                <TouchableOpacity
+                  style={styles.primaryBtn}
+                  onPress={() => {
+                    setAuthModalMode('register');
+                    setShowAuthModal(true);
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="person-add-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                  <Text style={styles.primaryBtnText}>ELEGIR PATO Y COMPLETAR PERFIL</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.outlineBtn, { marginTop: 12 }, isLoggingOut && { opacity: 0.6 }]}
+                  onPress={handleLogoutUgr}
+                  disabled={isLoggingOut}
+                  activeOpacity={0.7}
+                >
+                  {isLoggingOut ? (
+                    <ActivityIndicator size="small" color={THEME.colors.error} />
+                  ) : (
+                    <>
+                      <Feather name="log-out" size={15} color={THEME.colors.error} />
+                      <Text style={styles.outlineBtnText}>Cerrar Sesión / Desconectar</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
               </View>
-
-              <Text style={styles.guestCardDesc}>
-                Inicia sesión con tu cuenta de Zaguán, Google, Apple o tu correo para publicar planes, unirte a quedadas y conectar en privado.
-              </Text>
-
-              <TouchableOpacity
-                style={styles.primaryBtn}
-                onPress={() => {
-                  setLoginModalMode('register');
-                  setShowLoginModal(true);
-                }}
-                activeOpacity={0.85}
-              >
-                <Feather name="user-plus" size={16} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>CREAR CUENTA EN EL PATIO</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.secondaryLoginBtn}
-                onPress={() => {
-                  setLoginModalMode('login');
-                  setShowLoginModal(true);
-                }}
-                activeOpacity={0.85}
-              >
-                <Feather name="log-in" size={16} color={THEME.colors.primary} />
-                <Text style={styles.secondaryLoginBtnText}>YA TENGO CUENTA • INICIAR SESIÓN</Text>
-              </TouchableOpacity>
-
-              <View style={styles.divider} />
-
-              <Text style={styles.sectionLabel}>CUENTA ZAGUÁN (EVENTOS)</Text>
-
-              <TouchableOpacity
-                style={styles.zaguanLinkRow}
-                onPress={() => setShowAuthModal(true)}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.zaguanIconCircle, { backgroundColor: isLoggedIn ? '#DCFCE7' : '#FFF1F2' }]}>
-                  <Feather
-                    name={isLoggedIn ? 'check' : 'link'}
-                    size={16}
-                    color={isLoggedIn ? '#166534' : THEME.colors.primary}
-                  />
+            ) : (
+              <View>
+                <View style={styles.guestCardHeader}>
+                  <Feather name="shield" size={18} color={THEME.colors.primary} />
+                  <Text style={styles.guestCardTitle}>Únete a la comunidad de El Patio</Text>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.zaguanRowTitle}>
-                    {isLoggedIn ? 'Zaguán Conectado' : 'Conectar cuenta de Zaguán'}
-                  </Text>
-                  <Text style={styles.zaguanRowSubtitle} numberOfLines={1}>
-                    {isLoggedIn
-                      ? currentUser?.email
-                      : 'Sincroniza tus eventos asistidos y quedadas'}
-                  </Text>
-                </View>
-                <Feather name="chevron-right" size={16} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
+
+                <Text style={styles.guestCardDesc}>
+                  Inicia sesión con tu cuenta de Google, Apple o tu correo para publicar planes o unirte a quedadas.
+                </Text>
+
+                <TouchableOpacity
+                  style={styles.primaryBtn}
+                  onPress={() => {
+                    setAuthModalMode('register');
+                    setShowAuthModal(true);
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Feather name="user-plus" size={16} color="#FFFFFF" />
+                  <Text style={styles.primaryBtnText}>CREAR CUENTA • INICIAR SESIÓN</Text>
+                </TouchableOpacity>
+              </View>
+            )
           ) : (
             /* SECCIÓN DE USUARIO REGISTRADO */
             <View>
               <View style={styles.infoBox}>
-                <Feather name="mail" size={14} color={THEME.colors.textSecondary} />
+                <Feather name="mail" size={15} color={THEME.colors.primary} />
                 <Text style={styles.infoBoxText} numberOfLines={1}>
-                  {profile?.ugrEmail}
+                  {displayEmail}
                 </Text>
-                <View style={styles.verifiedTag}>
-                  <Text style={styles.verifiedTagText}>VERIFICADO</Text>
-                </View>
+                {isMobile ? (
+                  <Feather name="check-circle" size={16} color="#166534" />
+                ) : (
+                  <View style={styles.verifiedTag}>
+                    <Text style={styles.verifiedTagText}>VERIFICADO</Text>
+                  </View>
+                )}
               </View>
 
               <Text style={styles.sectionLabel}>TIPO DE CUENTA</Text>
@@ -189,7 +217,7 @@ export const ProfileScreen: React.FC = () => {
                     Cuenta Activa y Verificada
                   </Text>
                   <Text style={styles.typeSubtitle}>
-                    {profile?.faculty} • {campus.name}
+                    {campus.name} • {profile?.userRole === 'external' ? 'Comunidad' : 'Estudiante'}
                   </Text>
                 </View>
                 <Feather name="check-circle" size={16} color={THEME.colors.primary} />
@@ -201,7 +229,7 @@ export const ProfileScreen: React.FC = () => {
                   onPress={() => setShowChangeDuckModal(true)}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.secondaryActionBtnEmoji}>{avatar.emoji}</Text>
+                  <DuckAvatarImage avatar={avatar} size={24} />
                   <Text style={styles.secondaryActionBtnText}>Cambiar Avatar ({avatar.name})</Text>
                   <Feather name="chevron-right" size={16} color={THEME.colors.textSecondary} style={{ marginLeft: 'auto' }} />
                 </TouchableOpacity>
@@ -214,61 +242,75 @@ export const ProfileScreen: React.FC = () => {
               <View style={styles.passportSummaryCard}>
                 <View style={styles.passportSummaryHeader}>
                   <Text style={styles.passportSummaryTitle}>
-                    {INITIAL_EVENT_PASSPORT.length} sellos de eventos vividos
+                    {unlockedBadges.length} de {allBadges.length} sellos desbloqueados
                   </Text>
                   <View style={styles.passportTag}>
-                    <Text style={styles.passportTagText}>CURSO 25/26</Text>
+                    <Text style={styles.passportTagText}>CURSO 26/27</Text>
                   </View>
                 </View>
-                <View style={styles.passportStampsMiniRow}>
-                  {INITIAL_EVENT_PASSPORT.map((badge) => (
-                    <View
-                      key={badge.id}
-                      style={[styles.miniStamp, { backgroundColor: badge.stampColor }]}
-                    >
-                      <Text style={{ fontSize: 16 }}>{badge.stampEmoji}</Text>
-                    </View>
-                  ))}
+
+                {/* Barra de progreso */}
+                <View style={styles.passportProgressBar}>
+                  <View
+                    style={[
+                      styles.passportProgressFill,
+                      { width: `${Math.max(4, (unlockedBadges.length / allBadges.length) * 100)}%` },
+                    ]}
+                  />
                 </View>
+
+                {/* Fila de sellos interactivos con candados en los bloqueados */}
+                <View style={styles.passportStampsMiniRow}>
+                  {allBadges.map((badge) => {
+                    const isUnlocked = !badge.isLocked;
+                    return (
+                      <View
+                        key={badge.id}
+                        style={[
+                          styles.miniStamp,
+                          isUnlocked
+                            ? { backgroundColor: badge.stampColor }
+                            : styles.miniStampLocked,
+                        ]}
+                      >
+                        <Ionicons
+                          name={(badge.iconName as any) || 'ribbon-outline'}
+                          size={15}
+                          color={isUnlocked ? '#FFFFFF' : '#64748B'}
+                        />
+                        {!isUnlocked && (
+                          <View style={styles.miniLockOverlay}>
+                            <Feather name="lock" size={8} color="#64748B" />
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+
                 <Text style={styles.passportHintText}>
-                  Cada vez que vas a un plan se sella tu pasaporte de recuerdos.
+                  {unlockedBadges.length === 0
+                    ? 'Todos los sellos están bloqueados. Asiste a planes o crea quedadas para desbloquearlos todos.'
+                    : `Llevas ${unlockedBadges.length} de ${allBadges.length} sellos desbloqueados. Ve a tu pasaporte para ver cómo conseguir el resto.`}
                 </Text>
               </View>
 
               <View style={styles.divider} />
 
-              <Text style={styles.sectionLabel}>CUENTA ZAGUÁN</Text>
-
               <TouchableOpacity
-                style={styles.zaguanLinkRow}
-                onPress={() => setShowAuthModal(true)}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.zaguanIconCircle, { backgroundColor: isLoggedIn ? '#DCFCE7' : '#FFF1F2' }]}>
-                  <Feather
-                    name={isLoggedIn ? 'check' : 'link'}
-                    size={16}
-                    color={isLoggedIn ? '#166534' : THEME.colors.primary}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.zaguanRowTitle}>
-                    {isLoggedIn ? 'Cuenta Zaguán vinculada' : 'Vincular cuenta de Zaguán'}
-                  </Text>
-                  <Text style={styles.zaguanRowSubtitle} numberOfLines={1}>
-                    {isLoggedIn ? currentUser?.email : 'Inicia sesión para sincronizar planes'}
-                  </Text>
-                </View>
-                <Feather name="chevron-right" size={16} color="#94A3B8" />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.outlineBtn}
+                style={[styles.outlineBtn, isLoggingOut && { opacity: 0.6 }]}
                 onPress={handleLogoutUgr}
+                disabled={isLoggingOut}
                 activeOpacity={0.7}
               >
-                <Feather name="log-out" size={16} color={THEME.colors.error} />
-                <Text style={styles.outlineBtnText}>Cerrar Sesión (Volver a Modo Invitado)</Text>
+                {isLoggingOut ? (
+                  <ActivityIndicator size="small" color={THEME.colors.error} />
+                ) : (
+                  <>
+                    <Feather name="log-out" size={16} color={THEME.colors.error} />
+                    <Text style={styles.outlineBtnText}>Cerrar Sesión</Text>
+                  </>
+                )}
               </TouchableOpacity>
             </View>
           )}
@@ -279,9 +321,9 @@ export const ProfileScreen: React.FC = () => {
           <View style={styles.legalRow}>
             <Feather name="shield" size={18} color={THEME.colors.textSecondary} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.legalText}>Anonimato horizontal</Text>
+              <Text style={styles.legalText}>Privacidad y anonimato</Text>
               <Text style={styles.legalSubtext}>
-                Los demás usuarios solo ven tu alias y tu pato. Tu correo electrónico nunca se comparte.
+                Los demás usuarios solo ven tu alias y tu avatar. Tu correo electrónico nunca se comparte.
               </Text>
             </View>
           </View>
@@ -289,7 +331,7 @@ export const ProfileScreen: React.FC = () => {
           <View style={styles.legalRow}>
             <Feather name="flag" size={18} color={THEME.colors.textSecondary} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.legalText}>Auto-moderación activa</Text>
+              <Text style={styles.legalText}>Moderación comunitaria</Text>
               <Text style={styles.legalSubtext}>
                 Tres denuncias de la comunidad retiran automáticamente cualquier mensaje inapropiado.
               </Text>
@@ -297,43 +339,26 @@ export const ProfileScreen: React.FC = () => {
           </View>
         </View>
 
-        <Text style={styles.versionText}>Versión 1.0.0 (Patio • Granada)</Text>
+        <Text style={styles.versionText}>Versión 1.0.0 (Patio • Zaguán)</Text>
 
         {/* Footer Info (Idéntico a Zaguán) */}
         <View style={styles.footerInfo}>
           <Text style={styles.footerHeading}>Bienvenido a Patio</Text>
           <Text style={styles.footerText}>
-            Tu espacio local y universitario de confianza en Granada. Comparte lo que pasa en tu zona y consulta aforos y eventos con total libertad y respeto.
+            Tu espacio local y universitario de confianza en Granada. Diseñado desde y para la comunidad, Patio nace como un punto de encuentro auténtico donde compartir lo que ocurre en tu zona.{'\n\n'}
+            Aquí no compites contra algoritmos opacos, filtros engañosos ni métricas de vanidad: no hay seguidores, falsas apariencias ni postureo. Solo jóvenes de Granada conectando de tú a tú.{'\n\n'}
           </Text>
         </View>
       </ScrollView>
 
-      {/* Modal de Registro / Mini Tutorial */}
-      <StudentRegistrationModal
-        visible={showRegistrationModal}
-        onClose={() => setShowRegistrationModal(false)}
-        onOpenLogin={() => {
-          setShowRegistrationModal(false);
-          setShowLoginModal(true);
-        }}
-        reason="profile"
-      />
-
-      {/* Modal de Inicio de Sesión / Registro Unificado con Zaguán */}
-      <StudentLoginModal
-        visible={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
-        mode={loginModalMode}
-        onOpenRegister={() => {
-          setLoginModalMode('register');
-        }}
-      />
-
-      {/* Modal de Cuenta Zaguán */}
-      <ZaguanAuthModal
+      {/* Modal Unificado Zaguán & Patio */}
+      <ZaguanUnifiedAuthModal
         visible={showAuthModal}
         onClose={() => setShowAuthModal(false)}
+        initialMode={authModalMode}
       />
+
+
 
       {/* Modal Cambio de Pato (Para usuarios verificados) */}
       {showChangeDuckModal && (
@@ -353,9 +378,7 @@ export const ProfileScreen: React.FC = () => {
                   onPress={() => handleSelectDuck(av.id)}
                   activeOpacity={0.7}
                 >
-                  <View style={[styles.duckCircle, { backgroundColor: av.bgColor }]}>
-                    <Text style={{ fontSize: 24 }}>{av.emoji}</Text>
-                  </View>
+                  <DuckAvatarImage avatar={av} size={44} style={{ marginRight: 12 }} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.duckOptionName}>{av.name}</Text>
                     <Text style={styles.duckOptionTagline}>"{av.tagline}"</Text>
@@ -509,6 +532,51 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     letterSpacing: 0.8,
   },
+  emptyPassportBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 8,
+  },
+  emptyPassportText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  passportProgressBar: {
+    height: 5,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 3,
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  passportProgressFill: {
+    height: '100%',
+    backgroundColor: THEME.colors.primary,
+    borderRadius: 3,
+  },
+  miniStampLocked: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderStyle: 'dashed',
+    position: 'relative',
+  },
+  miniLockOverlay: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 6,
+    padding: 1,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
   passportSummaryCard: {
     backgroundColor: '#F8FAFC',
     borderRadius: 14,
@@ -541,8 +609,9 @@ const styles = StyleSheet.create({
   },
   passportStampsMiniRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 8,
+    marginBottom: 10,
   },
   miniStamp: {
     width: 32,
@@ -555,33 +624,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#64748B',
     fontStyle: 'italic',
-  },
-  zaguanLinkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: THEME.colors.background,
-    padding: 12,
-    borderRadius: THEME.radius.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    gap: 12,
-  },
-  zaguanIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  zaguanRowTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: THEME.colors.text,
-  },
-  zaguanRowSubtitle: {
-    fontSize: 12,
-    color: THEME.colors.textSecondary,
-    marginTop: 1,
   },
   infoBox: {
     flexDirection: 'row',
@@ -651,6 +693,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.colors.border,
     gap: 10,
+  },
+  avatarMiniBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryActionBtnEmoji: {
     fontSize: 20,
@@ -729,7 +778,7 @@ const styles = StyleSheet.create({
   footerText: {
     fontSize: 12,
     color: THEME.colors.textSecondary,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   changeDuckBackdrop: {
     position: 'absolute',

@@ -7,10 +7,14 @@ import {
   updateDoc,
   increment,
   addDoc,
+  arrayUnion,
+  getDoc,
+  setDoc,
   serverTimestamp,
 } from 'firebase/firestore';
 import { firestore } from '../config/firebaseSetup';
-import { BurstPost } from '../types';
+import { BurstPost, CampusId, UserRole } from '../types';
+import { INITIAL_PLAN_COMMENTS, INITIAL_PATIO_PLANS } from '../constants/initialPosts';
 
 export function formatTimeAgo(dateStr: string): string {
   if (!dateStr) return 'ahora';
@@ -41,6 +45,8 @@ export function subscribeToPatioPosts(
           const data = d.data();
           // Auto-hide posts with 3 or more reports
           if (data.reportsCount && data.reportsCount >= 3) return null;
+          // Los planes privados no aparecen en el feed público general
+          if (data.isPrivate) return null;
 
           return {
             id: d.id,
@@ -52,7 +58,7 @@ export function subscribeToPatioPosts(
             bgTheme: data.bgTheme || 'white',
             poll: data.poll || undefined,
             reactions: data.reactions || { cuacks: 0, fire: 0, skull: 0, coffee: 0 },
-            commentsCount: data.commentsCount || 0,
+            commentsCount: Array.isArray(data.comments) ? data.comments.length : (data.commentsCount || 0),
             timeAgo: formatTimeAgo(data.createdAt),
             reportsCount: data.reportsCount || 0,
             planTitle: data.planTitle || undefined,
@@ -60,14 +66,46 @@ export function subscribeToPatioPosts(
             planTime: data.planTime || undefined,
             planCategory: data.planCategory || undefined,
             attendeesCount: typeof data.attendeesCount === 'number' ? data.attendeesCount : 0,
+            createdAt: data.createdAt || undefined,
+            isPrivate: data.isPrivate || false,
+            invitationCode: data.invitationCode || undefined,
+            normalizedCode: data.normalizedCode || undefined,
+            smartEmbedUrl: data.smartEmbedUrl || undefined,
+            smartEmbedProvider: data.smartEmbedProvider || undefined,
+            contactMethod: data.contactMethod || undefined,
+            contactValue: data.contactValue || undefined,
           } as BurstPost;
         })
         .filter(Boolean) as BurstPost[];
 
-      onUpdate(posts);
+      // Para los planes iniciales de muestra, el contenido local siempre tiene prioridad
+      // sobre Firestore (que puede estar desactualizado). Solo se mezclan métricas.
+      const seedMap = new Map(INITIAL_PATIO_PLANS.map((p) => [p.id, p]));
+      const firestoreIds = new Set(posts.map((p) => p.id));
+
+      const mergedPosts = posts.map((fp) => {
+        const seed = seedMap.get(fp.id);
+        if (!seed) return fp;
+        return {
+          ...seed,
+          reactions: fp.reactions,
+          attendeesCount: fp.attendeesCount,
+          commentsCount: seed.commentsCount,
+          isAttendingByMe: fp.isAttendingByMe,
+          smartEmbedUrl: fp.smartEmbedUrl || seed.smartEmbedUrl,
+          smartEmbedProvider: fp.smartEmbedProvider || seed.smartEmbedProvider,
+          contactMethod: fp.contactMethod || seed.contactMethod,
+          contactValue: fp.contactValue || seed.contactValue,
+        } as BurstPost;
+      });
+
+      const seedsNotInFirestore = INITIAL_PATIO_PLANS.filter((s) => !firestoreIds.has(s.id));
+
+      onUpdate([...mergedPosts, ...seedsNotInFirestore]);
     },
     (err) => {
       console.warn('Firestore subscription error:', err.message);
+      onUpdate(INITIAL_PATIO_PLANS);
       if (onError) onError(err);
     }
   );
@@ -83,13 +121,25 @@ export async function reactToPost(
   reactionType: 'cuacks' | 'fire' | 'skull' | 'coffee',
   delta: number
 ): Promise<void> {
+  const postRef = doc(firestore, 'patioPosts', postId);
   try {
-    const postRef = doc(firestore, 'patioPosts', postId);
     await updateDoc(postRef, {
       [`reactions.${reactionType}`]: increment(delta),
     });
-  } catch (err) {
-    console.warn('Error updating reaction in Firestore:', err);
+  } catch (err: any) {
+    try {
+      await setDoc(
+        postRef,
+        {
+          reactions: {
+            [reactionType]: Math.max(0, delta),
+          },
+        },
+        { merge: true }
+      );
+    } catch (e) {
+      console.warn('Error updating reaction in Firestore:', e);
+    }
   }
 }
 
@@ -134,13 +184,30 @@ export async function reportPost(postId: string): Promise<void> {
  * Apuntarse / Desapuntarse de un plan universitario
  */
 export async function toggleAttendPlan(postId: string, delta: number): Promise<void> {
+  const postRef = doc(firestore, 'patioPosts', postId);
   try {
-    const postRef = doc(firestore, 'patioPosts', postId);
     await updateDoc(postRef, {
       attendeesCount: increment(delta),
     });
-  } catch (err) {
-    console.warn('Error toggling attendance in Firestore:', err);
+  } catch (err: any) {
+    try {
+      // El documento no existe aún (plan seed): inicializarlo con el valor base del seed + delta
+      const seedPlan = INITIAL_PATIO_PLANS.find((p) => p.id === postId);
+      const baseCount = seedPlan?.attendeesCount ?? 0;
+      await setDoc(
+        postRef,
+        {
+          attendeesCount: Math.max(0, baseCount + delta),
+          ...(seedPlan?.smartEmbedUrl ? { smartEmbedUrl: seedPlan.smartEmbedUrl } : {}),
+          ...(seedPlan?.smartEmbedProvider ? { smartEmbedProvider: seedPlan.smartEmbedProvider } : {}),
+          ...(seedPlan?.contactMethod ? { contactMethod: seedPlan.contactMethod } : {}),
+          ...(seedPlan?.contactValue ? { contactValue: seedPlan.contactValue } : {}),
+        },
+        { merge: true }
+      );
+    } catch (e) {
+      console.warn('Error toggling attendance in Firestore:', e);
+    }
   }
 }
 
@@ -148,12 +215,19 @@ export async function toggleAttendPlan(postId: string, delta: number): Promise<v
  * Publicar un nuevo plan o evento universitario en Firestore
  */
 export async function createPost(postData: Omit<BurstPost, 'id' | 'timeAgo'>): Promise<string> {
+  const cleanData: Record<string, any> = {};
+  for (const [key, value] of Object.entries(postData)) {
+    if (value !== undefined) {
+      cleanData[key] = value;
+    }
+  }
+
   const docRef = await addDoc(collection(firestore, 'patioPosts'), {
-    ...postData,
+    ...cleanData,
     createdAt: new Date().toISOString(),
     serverCreatedAt: serverTimestamp(),
     reportsCount: 0,
-    attendeesCount: postData.attendeesCount || 1,
+    attendeesCount: cleanData.attendeesCount || 1,
   });
   return docRef.id;
 }
@@ -166,30 +240,44 @@ export function subscribeToPostComments(
   onUpdate: (comments: any[]) => void,
   onError?: (err: Error) => void
 ): () => void {
-  const q = query(
-    collection(firestore, 'patioPosts', postId, 'comments'),
-    orderBy('createdAt', 'asc')
-  );
+  const seedComments = INITIAL_PLAN_COMMENTS[postId] || [];
+  const isSeedPlan = postId in INITIAL_PLAN_COMMENTS;
 
+  // Para planes de muestra: ignorar Firestore completamente para evitar duplicados
+  if (isSeedPlan) {
+    onUpdate(seedComments);
+    // Devolver un unsubscribe vacío (no hay listener activo)
+    return () => {};
+  }
+
+  // Para planes reales del usuario: escuchar Firestore normalmente
+  const postRef = doc(firestore, 'patioPosts', postId);
   const unsubscribe = onSnapshot(
-    q,
+    postRef,
     (snapshot) => {
-      const comments = snapshot.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          authorAlias: data.authorAlias || 'pato',
-          authorAvatarId: data.authorAvatarId || 'pato-clasico',
-          faculty: data.faculty || 'Campus Universitario',
-          content: data.content || '',
-          timeAgo: formatTimeAgo(data.createdAt),
-          createdAt: data.createdAt,
-        };
-      });
+      if (!snapshot.exists()) {
+        onUpdate([]);
+        return;
+      }
+      const data = snapshot.data();
+      const rawComments: any[] = Array.isArray(data.comments) ? data.comments : [];
+      const comments = rawComments
+        .filter((c: any) => c.content && c.authorAlias)
+        .map((c: any, index: number) => ({
+          id: c.id || `c_${index}_${c.createdAt || Date.now()}`,
+          authorAlias: c.authorAlias || 'pato',
+          authorAvatarId: c.authorAvatarId || 'pato-clasico',
+          faculty: c.faculty || 'Campus Universitario',
+          content: c.content || '',
+          timeAgo: c.createdAt ? formatTimeAgo(c.createdAt) : 'ahora',
+          createdAt: c.createdAt || new Date().toISOString(),
+        }))
+        .reverse();
       onUpdate(comments);
     },
     (err) => {
       console.warn('Error fetching post comments:', err);
+      onUpdate([]);
       if (onError) onError(err);
     }
   );
@@ -205,20 +293,44 @@ export async function addPostComment(
   commentData: {
     authorAlias: string;
     authorAvatarId: string;
-    faculty: string;
+    faculty?: string;
+    campusId?: CampusId;
+    userRole?: UserRole;
     content: string;
   }
 ): Promise<string> {
-  const commentRef = await addDoc(collection(firestore, 'patioPosts', postId, 'comments'), {
-    ...commentData,
+  const newId = 'c_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+  const newCommentPayload = {
+    id: newId,
+    authorAlias: commentData.authorAlias || 'pato_ugr',
+    authorAvatarId: commentData.authorAvatarId || 'pato-clasico',
+    campusId: commentData.campusId || 'fuentenueva',
+    userRole: commentData.userRole || 'student',
+    faculty: commentData.faculty || 'Campus Universitario',
+    content: commentData.content.trim(),
     createdAt: new Date().toISOString(),
-    serverCreatedAt: serverTimestamp(),
-  });
+  };
 
   const postRef = doc(firestore, 'patioPosts', postId);
-  await updateDoc(postRef, {
-    commentsCount: increment(1),
-  }).catch((err) => console.warn('Could not increment comments count:', err));
+  try {
+    await updateDoc(postRef, {
+      comments: arrayUnion(newCommentPayload),
+      commentsCount: increment(1),
+    });
+  } catch (err: any) {
+    try {
+      await setDoc(
+        postRef,
+        {
+          comments: [newCommentPayload],
+          commentsCount: 1,
+        },
+        { merge: true }
+      );
+    } catch (e) {
+      console.warn('Error adding comment to Firestore:', e);
+    }
+  }
 
-  return commentRef.id;
+  return newId;
 }

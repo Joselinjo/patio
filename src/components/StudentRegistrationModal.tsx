@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '../theme/theme';
 import { CAMPUSES } from '../constants/campuses';
 import { DUCK_AVATARS, generateRandomAlias } from '../constants/avatars';
+import { DuckAvatarImage } from './DuckAvatarImage';
 import { CampusId } from '../types';
 import { useProfile } from '../context/ProfileContext';
 import {
@@ -59,7 +60,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
   // Step 2: Campus & Faculty
   const [selectedCampus, setSelectedCampus] = useState<CampusId>('fuentenueva');
-  const [selectedFaculty, setSelectedFaculty] = useState(CAMPUSES[0].faculties[0]);
+  const [selectedFaculty, setSelectedFaculty] = useState(CAMPUSES[0].faculties?.[0] || 'Campus General');
 
   // Step 3: Avatar
   const [selectedAvatarId, setSelectedAvatarId] = useState(DUCK_AVATARS[0].id);
@@ -85,7 +86,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     setStep(1);
     setAlias(generateRandomAlias());
     setSelectedCampus('fuentenueva');
-    setSelectedFaculty(CAMPUSES[0].faculties[0]);
+    setSelectedFaculty(CAMPUSES[0].faculties?.[0] || 'Campus General');
     setSelectedAvatarId(DUCK_AVATARS[0].id);
     setUgrEmail(initialEmail || '');
     setUgrCode('');
@@ -319,7 +320,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 <View style={styles.noticeBox}>
                   <Ionicons name="shield-checkmark" size={18} color="#059669" />
                   <Text style={styles.noticeText}>
-                    Anonimato horizontal 100%. Tus compañeros sólo verán este alias y tu avatar.
+                    Privacidad garantizada. Tus compañeros solo verán tu alias y tu avatar.
                   </Text>
                 </View>
               </View>
@@ -342,15 +343,20 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                         key={c.id}
                         onPress={() => {
                           setSelectedCampus(c.id);
-                          setSelectedFaculty(c.faculties[0]);
+                          setSelectedFaculty(c.faculties?.[0] || 'Campus General');
                         }}
                         style={[
                           styles.campusPill,
                           isSelected && { backgroundColor: c.color, borderColor: c.color },
                         ]}
                       >
+                        <Image
+                          source={c.logo}
+                          style={styles.campusLogoMini}
+                          resizeMode="contain"
+                        />
                         <Text style={[styles.campusPillText, isSelected && styles.campusPillTextSelected]}>
-                          {c.name}
+                          {c.shortName}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -359,7 +365,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
                 <Text style={[styles.sectionLabel, { marginTop: 20 }]}>TU FACULTAD, ESCUELA O ÁREA</Text>
                 <View style={styles.facultyList}>
-                  {currentCampus.faculties.map((fac) => {
+                  {(currentCampus.faculties || []).map((fac) => {
                     const isSelected = fac === selectedFaculty;
                     return (
                       <TouchableOpacity
@@ -405,9 +411,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                         ]}
                         activeOpacity={0.8}
                       >
-                        <View style={[styles.avatarOptionCircle, { backgroundColor: av.bgColor }]}>
-                          <Text style={styles.avatarOptionEmoji}>{av.emoji}</Text>
-                        </View>
+                        <DuckAvatarImage avatar={av} size={52} style={{ marginBottom: 6 }} />
                         <View style={{ alignItems: 'center' }}>
                           <Text style={[styles.avatarOptionName, isSelected && { color: THEME.colors.primary, fontWeight: '700' }]}>
                             {av.name}
@@ -553,9 +557,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   </View>
 
                   <View style={styles.cardPassBody}>
-                    <View style={[styles.cardPassAvatar, { backgroundColor: currentAvatar.bgColor }]}>
-                      <Text style={styles.cardPassAvatarEmoji}>{currentAvatar.emoji}</Text>
-                    </View>
+                    <DuckAvatarImage avatar={currentAvatar} size={50} style={{ marginRight: 14 }} />
 
                     <View style={styles.cardPassDetails}>
                       <Text style={styles.cardPassAlias}>@{alias}</Text>
@@ -574,7 +576,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
                   <View style={styles.cardPassFooter}>
                     <Text style={styles.cardPassFooterEmail}>{ugrEmail.trim().toLowerCase()}</Text>
-                    <Text style={styles.cardPassFooterPrivacy}>Anonimato Horizontal Activo</Text>
+                    <Text style={styles.cardPassFooterPrivacy}>Privacidad Activa</Text>
                   </View>
                 </View>
               </View>
@@ -834,12 +836,21 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   campusPill: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 20,
     backgroundColor: '#F1F5F9',
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
+  },
+  campusLogoMini: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    marginRight: 8,
+    backgroundColor: '#FFFFFF',
   },
   campusPillText: {
     fontSize: 13,

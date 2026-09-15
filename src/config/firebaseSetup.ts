@@ -16,7 +16,9 @@ export const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseC
 // Base de datos oficial 'zaguan' de Cloud Firestore compartida con Zaguán
 export const firestore = initializeFirestore(
   firebaseApp,
-  {},
+  {
+    ignoreUndefinedProperties: true,
+  },
   'zaguan'
 );
 

@@ -2,6 +2,7 @@
   "expo": {
     "name": "Patio",
     "slug": "patio",
+    "scheme": "patio",
     "version": "3.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -33,7 +34,8 @@
         "expo-build-properties",
         {
           "ios": {
-            "useFrameworks": "static"
+            "useFrameworks": "static",
+            "enableSceneSupport": true
           }
         }
       ]
@@ -43,6 +45,17 @@
         "projectId": "ed504df8-29a1-44bd-9b65-3cd775d84ee0"
       }
     },
-    "owner": "joselinjo"
+    "owner": "joselinjos-organization",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/ed504df8-29a1-44bd-9b65-3cd775d84ee0"
+    },
+    "android": {},
+    "react-native-google-mobile-ads": {
+      "android_app_id": "ca-app-pub-4019510864953168~8549823213",
+      "ios_app_id": "ca-app-pub-4019510864953168~8549823213"
+    }
   }
 }

@@ -1,20 +1,33 @@
-export type CampusId = 'fuentenueva' | 'cartuja' | 'centro' | 'pts' | 'aynadamar';
+export type CampusId =
+  | 'all'
+  | 'fuentenueva'
+  | 'cartuja'
+  | 'centro'
+  | 'pts'
+  | 'aynadamar';
+
+export type UserRole = 'student' | 'external'; // 'student' = Estudiante, 'external' = No estudiante (Comunidad / Creador)
 
 export interface Campus {
   id: CampusId;
   name: string;
+  shortName: string;
+  campusName: string;
   subtitle: string;
   color: string;
-  faculties: string[];
+  logo: any;
+  faculties?: string[];
 }
 
 export interface DuckAvatar {
   id: string;
   name: string;
   emoji: string;
+  iconName?: string;
   tagline: string;
   bgColor: string;
   accentColor: string;
+  image?: any;
 }
 
 export interface PatioProfile {
@@ -22,12 +35,16 @@ export interface PatioProfile {
   alias: string;
   avatarId: string;
   campusId: CampusId;
-  faculty: string;
+  userRole?: UserRole;
+  faculty?: string;
   createdAt: string;
   onboardingCompleted: boolean;
   isUgrVerified?: boolean;
   ugrEmail?: string;
   ugrVerifiedAt?: string;
+  isZaguanLinked?: boolean;
+  stamps?: AttendedEventBadge[];
+  isAdFree?: boolean; // Acceso de por vida sin anuncios (otorgado al completar el pasaporte)
 }
 
 export interface PollOption {
@@ -50,9 +67,11 @@ export interface BurstPost {
   authorAlias: string;
   authorAvatarId: string;
   campusId: CampusId;
-  faculty: string;
+  userRole?: UserRole;
+  faculty?: string;
   content: string;
   bgTheme: BurstBgTheme;
+  mediaUrl?: string;
   poll?: BurstPoll;
   reactions: {
     cuacks: number;
@@ -72,13 +91,38 @@ export interface BurstPost {
   planCategory?: string;
   attendeesCount?: number;
   isAttendingByMe?: boolean;
+  isCreatedByMe?: boolean;
+  createdAt?: string;
+  rawDate?: Date | string;
+  isUntilDate?: boolean;
+  isPrivate?: boolean;
+  invitationCode?: string;
+  normalizedCode?: string;
+  // Campos de Conectores Inteligentes & Contacto Directo
+  smartEmbedUrl?: string;
+  smartEmbedProvider?: SmartEmbedProvider;
+  contactMethod?: 'whatsapp' | 'instagram' | 'none';
+  contactValue?: string;
 }
+
+export type SmartEmbedProvider =
+  | 'blablacar'
+  | 'playtomic'
+  | 'strava'
+  | 'maps'
+  | 'fourvenues'
+  | 'zaguan'
+  | 'wuolah'
+  | 'instagram'
+  | 'generic';
 
 export interface PostComment {
   id: string;
   authorAlias: string;
   authorAvatarId: string;
-  faculty: string;
+  campusId?: CampusId;
+  userRole?: UserRole;
+  faculty?: string;
   content: string;
   timeAgo: string;
   createdAt?: string;
@@ -89,8 +133,9 @@ export interface EventAttendee {
   id: string;
   alias: string;
   avatarId: string;
-  faculty: string;
   campusId: CampusId;
+  userRole?: UserRole;
+  faculty?: string;
   isFriend?: boolean;
   joinedAt?: string;
 }
@@ -113,44 +158,51 @@ export interface PlannedEvent {
   fomoBadge?: string; // e.g. "🔥 Se llena hoy", "⚡ Tendencia Fuentenueva"
   invitationCode?: string;
   hostAlias?: string;
+  authorAvatarId?: string;
+  faculty?: string;
+  timeAgo?: string;
+  createdAt?: string;
   url?: string;
   sourceUrl?: string;
+  imageUrl?: string;
+  rawDate?: Date;
+  isUntilDate?: boolean;
+  isCreatedByMe?: boolean;
+  isPatioPlan?: boolean;
+  commentsCount?: number;
+  reactions?: {
+    cuacks: number;
+    fire: number;
+    skull: number;
+    coffee: number;
+  };
+  userReactions?: ('cuacks' | 'fire' | 'skull' | 'coffee')[];
+  content?: string;
+  bgTheme?: BurstBgTheme;
+  poll?: BurstPoll;
+  // Campos de Conectores Inteligentes & Contacto Directo
+  smartEmbedUrl?: string;
+  smartEmbedProvider?: SmartEmbedProvider;
+  contactMethod?: 'whatsapp' | 'instagram' | 'none';
+  contactValue?: string;
 }
 
 // Event Passport: Biblioteca de eventos asistidos / Sellos conmemorativos
 export interface AttendedEventBadge {
   id: string;
   eventTitle: string;
-  dateFormatted: string;
+  dateFormatted?: string;
   location: string;
   category: string;
   stampColor: string;
-  stampEmoji: string;
-  companions: string[]; // Aliases de amigos que fueron
+  stampEmoji?: string;
+  iconName?: string;
+  companions?: string[]; // Aliases de amigos que fueron
   rating?: number; // 1 a 5 estrellas
   souvenirNote?: string;
+  isLocked?: boolean;
+  unlockRequirement?: string;
 }
 
 
 
-// Personal 1-to-1 Chats
-export interface ChatMessage {
-  id: string;
-  senderAlias: string;
-  text: string;
-  timestamp: string;
-  isMe: boolean;
-}
-
-export interface DirectChat {
-  id: string;
-  recipientAlias: string;
-  recipientAvatarId: string;
-  recipientCampusId: CampusId;
-  recipientFaculty: string;
-  lastMessage: string;
-  lastMessageTime: string;
-  unreadCount: number;
-  relatedEventTitle?: string;
-  messages: ChatMessage[];
-}

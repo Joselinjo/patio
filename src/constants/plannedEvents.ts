@@ -1,4 +1,4 @@
-import { PlannedEvent, DirectChat, AttendedEventBadge, EventAttendee } from '../types';
+import { PlannedEvent, AttendedEventBadge, EventAttendee, PatioProfile } from '../types';
 
 export const SAMPLE_ATTENDEES: Record<string, EventAttendee[]> = {
   'pe-1': [
@@ -18,227 +18,254 @@ export const SAMPLE_ATTENDEES: Record<string, EventAttendee[]> = {
     { id: 'att-10', alias: 'elena_traduccion', avatarId: 'pato-cafetero', faculty: 'Traducción', campusId: 'centro', isFriend: false, joinedAt: 'Hace 1h' },
     { id: 'att-11', alias: 'luciaa_med', avatarId: 'pato-cafetero', faculty: 'Medicina', campusId: 'pts', isFriend: true, joinedAt: 'Hace 2h' },
   ],
-  'pe-priv-1': [
-    { id: 'att-1', alias: 'alvarito_cartuja', avatarId: 'pato-fiestero', faculty: 'Filosofía y Letras', campusId: 'cartuja', isFriend: true, joinedAt: 'Hace 10 min' },
-    { id: 'att-3', alias: 'marcos_etsiit', avatarId: 'pato-incognito', faculty: 'ETSIIT', campusId: 'aynadamar', isFriend: true, joinedAt: 'Hace 15 min' },
-  ],
 };
 
 export const INITIAL_PLANNED_EVENTS: PlannedEvent[] = [
   {
     id: 'pe-1',
     zaguanId: 'zag-fest-ciencias',
-    title: 'Paellada & Música en Vivo Fuentenueva',
+    title: 'Paellada & Cañas en los Paseíllos de Ciencias',
     category: 'Fiesta Universitaria',
-    dateFormatted: 'Este Jueves, 12 Sep',
+    dateFormatted: 'Este Jueves',
     time: '14:00',
-    venueName: 'Paseíllos Universitarios',
+    venueName: 'Paseíllos de Fuentenueva',
     location: 'Campus Fuentenueva',
     price: 'Gratis',
+    fomoBadge: '🔥 Se llena hoy',
     attendingCampusDucks: 18,
     myCampus: 'fuentenueva',
-    isConfirmedByMe: true,
-    fomoBadge: '✨ Muy popular hoy (3 amigos van)',
+    isConfirmedByMe: false,
     attendees: SAMPLE_ATTENDEES['pe-1'],
-    url: 'https://zaguan.es/eventos/paellada-ciencias-2026',
+    url: 'https://fuentenueva.ugr.es',
     sourceUrl: 'https://fuentenueva.ugr.es',
-  },
-  {
-    id: 'pe-priv-1',
-    zaguanId: 'zag-priv-gallas',
-    title: 'Quedada Cañas en Gonzalo Gallas 🍻',
-    category: 'Quedada Privada',
-    dateFormatted: 'Hoy, 20:30',
-    time: '20:30',
-    venueName: 'Bar Los Diamantes / El Peruano',
-    location: 'C/ Gonzalo Gallas',
-    price: 'A escote',
-    attendingCampusDucks: 3,
-    myCampus: 'fuentenueva',
-    isConfirmedByMe: true,
-    isPrivate: true,
-    hostAlias: 'alvarito_cartuja',
-    fomoBadge: '🔒 Solo Amigos',
-    invitationCode: 'GALLAS-2026',
-    attendees: SAMPLE_ATTENDEES['pe-1'],
-    url: 'https://maps.google.com/?q=Gonzalo+Gallas+Granada',
-    sourceUrl: 'https://zaguan.es',
   },
   {
     id: 'pe-2',
     zaguanId: 'zag-ev-102',
-    title: 'Maratón Nocturno de Estudio en Biosanitaria',
+    title: 'Maratón de Estudio Nocturno • PTS',
     category: 'Estudio & Biblio',
     dateFormatted: 'Viernes',
     time: '21:00',
     location: 'Parque Tecnológico de la Salud (PTS)',
     venueName: 'Biblioteca Biosanitaria PTS',
     price: 'Libre',
+    fomoBadge: '⚡ 42 patos apuntados',
     attendingCampusDucks: 42,
     myCampus: 'pts',
     isConfirmedByMe: false,
-    fomoBadge: '⚡ Tendencia en tu campus',
     attendees: SAMPLE_ATTENDEES['pe-2'],
     url: 'https://biblioteca.ugr.es/pages/biblioteca_ugr/biosanitaria',
-    sourceUrl: 'https://zaguan.es/eventos/estudio-nocturno-pts',
+    sourceUrl: 'https://biblioteca.ugr.es/pages/biblioteca_ugr/biosanitaria',
   },
   {
     id: 'pe-3',
     zaguanId: 'zag-ev-103',
-    title: 'Jam Session & Tapas en Boogaclub',
+    title: 'Jam Session en Boogaclub (descuento UGR)',
     category: 'Cultura & Música',
     dateFormatted: 'Sábado',
     time: '22:30',
     location: 'Centro Histórico',
-    venueName: 'Boogaclub Granada',
-    price: '4€ con consumición',
+    venueName: 'Boogaclub Granada (C/ Santa Bárbara)',
+    price: '3€ con carnet UGR',
     attendingCampusDucks: 89,
     myCampus: 'centro',
-    isConfirmedByMe: true,
-    fomoBadge: '🎷 Plan Tranqui',
+    isConfirmedByMe: false,
     attendees: SAMPLE_ATTENDEES['pe-3'],
     url: 'https://boogaclub.com/programacion',
-    sourceUrl: 'https://zaguan.es/eventos/boogaclub-jam',
+    sourceUrl: 'https://boogaclub.com',
   },
 ];
 
-export const INITIAL_EVENT_PASSPORT: AttendedEventBadge[] = [
+export const PREDEFINED_EVENT_PASSPORT: AttendedEventBadge[] = [
   {
-    id: 'pass-1',
-    eventTitle: 'Fiesta de Bienvenida Fuentenueva 2026',
-    dateFormatted: '05 Sep 2026',
-    location: 'Paseíllos Universitarios',
-    category: 'Bienvenida',
-    stampColor: '#EC4899',
-    stampEmoji: '🎉',
-    companions: ['alvarito_cartuja', 'luciaa_med'],
-    rating: 5,
-    souvenirNote: 'Primer fiestón del curso. La paella estaba tremenda.',
+    id: 'stamp-patio-account',
+    eventTitle: 'Bienvenido al Patio',
+    location: 'Comunidad Universitaria UGR',
+    category: 'Comunidad',
+    stampColor: '#0D9488',
+    iconName: 'ribbon-outline',
+    isLocked: true, // Se desbloquea al tener cuenta activa
+    unlockRequirement: 'Creaste tu cuenta de estudiante en El Patio.',
+    souvenirNote: 'Bienvenido a la comunidad de El Patio. Tu primer sello oficial conmemorativo por unirte al nido universitario.',
+    dateFormatted: 'Registro',
   },
   {
-    id: 'pass-2',
-    eventTitle: 'Concierto Bienvenida Los Planetas Tribute',
-    dateFormatted: '01 Sep 2026',
-    location: 'Plaza de Toros de Granada',
-    category: 'Concierto',
-    stampColor: '#8B5CF6',
-    stampEmoji: '🎸',
-    companions: ['marcos_etsiit'],
-    rating: 5,
-    souvenirNote: 'Qué noche más mítica en los bares de alrededor.',
+    id: 'stamp-zaguan-account',
+    eventTitle: 'Sincronización Zaguán',
+    location: 'Zaguán App & Web',
+    category: 'Sincronización',
+    stampColor: '#2563EB',
+    iconName: 'business-outline',
+    isLocked: true,
+    unlockRequirement: 'Crea tu cuenta en Zaguán con el mismo correo y sincronízala.',
+    souvenirNote: 'Cuentas sincronizadas con éxito entre Zaguán y El Patio.',
+    dateFormatted: 'Sincronizado',
   },
   {
-    id: 'pass-3',
-    eventTitle: 'Noche en Blanco en el Albaicín',
-    dateFormatted: '28 Ago 2026',
-    location: 'Mirador de San Nicolás',
+    id: 'stamp-first-event-created',
+    eventTitle: 'Pionero de Quedadas',
+    location: 'Campus UGR',
+    category: 'Creador',
+    stampColor: '#D97706',
+    iconName: 'sparkles-outline',
+    isLocked: true,
+    unlockRequirement: 'Crea y publica tu primer plan o quedada en El Patio.',
+    souvenirNote: 'Publicaste tu primer plan universitario con éxito.',
+    dateFormatted: 'Creador',
+  },
+  {
+    id: 'stamp-first-event-attended',
+    eventTitle: 'Primer Evento Vivido',
+    location: 'Eventos Granada',
+    category: 'Asistencia',
+    stampColor: '#DB2777',
+    iconName: 'ticket-outline',
+    isLocked: true,
+    unlockRequirement: 'Apúntate y asiste a tu primer evento o quedada universitaria.',
+    souvenirNote: 'Asistencia confirmada a tu primer evento en la UGR.',
+    dateFormatted: 'Asistido',
+  },
+  {
+    id: 'stamp-multi-events-created',
+    eventTitle: 'Anfitrión del Campus',
+    location: 'El Patio UGR',
+    category: 'Organizador',
+    stampColor: '#7C3AED',
+    iconName: 'trophy-outline',
+    isLocked: true,
+    unlockRequirement: 'Organiza y publica 3 o más planes para los estudiantes del campus.',
+    souvenirNote: 'Has organizado más de 3 planes universitarios.',
+    dateFormatted: 'Organizador',
+  },
+  {
+    id: 'stamp-multi-events-attended',
+    eventTitle: 'Alma del Patio',
+    location: 'Vida Universitaria',
+    category: 'Veterano',
+    stampColor: '#EA580C',
+    iconName: 'flame-outline',
+    isLocked: true,
+    unlockRequirement: 'Asiste a 5 o más eventos universitarios y quedadas con amigos.',
+    souvenirNote: 'Asistencia a más de 5 eventos comunitarios.',
+    dateFormatted: 'Veterano',
+  },
+  {
+    id: 'stamp-culture-event',
+    eventTitle: 'Explorador Cultural',
+    location: 'Albaicín, Teatros y Museos',
     category: 'Cultura',
-    stampColor: '#10B981',
-    stampEmoji: '🌙',
-    companions: ['sarita_derecho', 'pablo_ugr'],
-    rating: 4,
-    souvenirNote: 'Vistas brutales a la Alhambra iluminada con música acústica.',
+    stampColor: '#0891B2',
+    iconName: 'color-palette-outline',
+    isLocked: true,
+    unlockRequirement: 'Crea o asiste a un evento de Cultura, Teatro, Cine o Arte.',
+    souvenirNote: 'Participación en un plan cultural o artístico en Granada.',
+    dateFormatted: 'Cultura',
   },
   {
-    id: 'pass-4',
-    eventTitle: 'Ruta de Tapas por Calle Elvira & Navas',
-    dateFormatted: '20 Ago 2026',
-    location: 'Centro Granada',
-    category: 'Gastronomía',
-    stampColor: '#F59E0B',
-    stampEmoji: '🍻',
-    companions: ['alvarito_cartuja', 'marcos_etsiit'],
-    rating: 5,
-    souvenirNote: 'Tapa XXL en cada ronda. Nivelazo granadino.',
+    id: 'stamp-sports-event',
+    eventTitle: 'Espíritu Deportivo',
+    location: 'Pabellón Fuentenueva / Cartuja',
+    category: 'Deporte',
+    stampColor: '#059669',
+    iconName: 'fitness-outline',
+    isLocked: true,
+    unlockRequirement: 'Crea o asiste a un plan deportivo (fútbol, pádel, gym, senderismo...).',
+    souvenirNote: 'Participaste en una quedada o plan deportivo universitario.',
+    dateFormatted: 'Deporte',
+  },
+  {
+    id: 'stamp-party-event',
+    eventTitle: 'Noche Universitaria',
+    location: 'Pedro Antonio / Mae West / Centro',
+    category: 'Fiesta & Ocio',
+    stampColor: '#4F46E5',
+    iconName: 'moon-outline',
+    isLocked: true,
+    unlockRequirement: 'Crea o asiste a una fiesta universitaria o quedada de ocio nocturno.',
+    souvenirNote: 'Viviste una noche universitaria memorable.',
+    dateFormatted: 'Fiesta',
   },
 ];
 
-export const INITIAL_DIRECT_CHATS: DirectChat[] = [
-  {
-    id: 'chat-1',
-    recipientAlias: 'alvarito_cartuja',
-    recipientAvatarId: 'pato-fiestero',
-    recipientCampusId: 'cartuja',
-    recipientFaculty: 'Filosofía y Letras',
-    lastMessage: 'illo a que hora bajais a los paseillos el jueves??',
-    lastMessageTime: '13:42',
-    unreadCount: 1,
-    relatedEventTitle: 'Paellada & Música en Vivo Fuentenueva',
-    messages: [
-      {
-        id: 'm1',
-        senderAlias: 'alvarito_cartuja',
-        text: 'eyy vi en zaguan q ibas a la paellada de fuentenueva',
-        timestamp: '13:30',
-        isMe: false,
-      },
-      {
-        id: 'm2',
-        senderAlias: 'Yo',
-        text: 'sii vamos varios de clase sobre las dos y media, bajas con gente?',
-        timestamp: '13:35',
-        isMe: true,
-      },
-      {
-        id: 'm3',
-        senderAlias: 'alvarito_cartuja',
-        text: 'illo a que hora bajais a los paseillos el jueves?? nosotros bajamos en bus en cuanto salgamos de la clase d arte',
-        timestamp: '13:42',
-        isMe: false,
-      },
-    ],
-  },
-  {
-    id: 'chat-2',
-    recipientAlias: 'luciaa_med',
-    recipientAvatarId: 'pato-cafetero',
-    recipientCampusId: 'pts',
-    recipientFaculty: 'Facultad de Medicina',
-    lastMessage: 'de una, te pillo sitio en la 2º planta si llego antes ☕',
-    lastMessageTime: '11:15',
-    unreadCount: 0,
-    messages: [
-      {
-        id: 'm4',
-        senderAlias: 'Yo',
-        text: 'oye subes hoy a biosanitaria a estudiar o está a reventar?',
-        timestamp: '11:02',
-        isMe: true,
-      },
-      {
-        id: 'm5',
-        senderAlias: 'luciaa_med',
-        text: 'ahora mismo está petada pero a las cuatro se pira bastante peña a comer',
-        timestamp: '11:08',
-        isMe: false,
-      },
-      {
-        id: 'm6',
-        senderAlias: 'luciaa_med',
-        text: 'de una, te pillo sitio en la 2º planta si llego antes ☕',
-        timestamp: '11:15',
-        isMe: false,
-      },
-    ],
-  },
-  {
-    id: 'chat-3',
-    recipientAlias: 'marcos_etsiit',
-    recipientAvatarId: 'pato-incognito',
-    recipientCampusId: 'aynadamar',
-    recipientFaculty: 'ETSIIT',
-    lastMessage: 'illo pillasteis entrada pa sala el tren?? avisad pa ir juntos',
-    lastMessageTime: 'Ayer',
-    unreadCount: 0,
-    relatedEventTitle: 'Concierto Indie Rock en Sala El Tren',
-    messages: [
-      {
-        id: 'm7',
-        senderAlias: 'marcos_etsiit',
-        text: 'illo pillasteis entrada pa sala el tren?? avisad pa ir juntos',
-        timestamp: 'Ayer',
-        isMe: false,
-      },
-    ],
-  },
-];
+export const INITIAL_EVENT_PASSPORT: AttendedEventBadge[] = PREDEFINED_EVENT_PASSPORT;
+
+export function getMergedPassportBadges(
+  userStamps: AttendedEventBadge[] = [],
+  profile?: PatioProfile | null
+): AttendedEventBadge[] {
+  const isAccountActive = Boolean(
+    profile?.alias && profile.alias !== 'Invitado'
+  );
+
+  // Si está en Modo Invitado o ha cerrado sesión, todos los sellos están bloqueados
+  if (!isAccountActive) {
+    return PREDEFINED_EVENT_PASSPORT.map((badge) => ({
+      ...badge,
+      isLocked: true,
+    }));
+  }
+
+  const userStampMap = new Map<string, AttendedEventBadge>();
+  userStamps.forEach((s) => userStampMap.set(s.id, s));
+
+  // Determine if Zaguan account stamp is unlocked:
+  const hasZaguanLinked = Boolean(profile?.isZaguanLinked);
+
+  return PREDEFINED_EVENT_PASSPORT.map((badge) => {
+    // 1. Si el usuario ya lo tiene desbloqueado explícitamente en Firestore
+    const unlocked = userStampMap.get(badge.id);
+    if (unlocked && !unlocked.isLocked) {
+      return {
+        ...badge,
+        ...unlocked,
+        isLocked: false,
+      };
+    }
+
+    // 2. Sello cuenta Patio: siempre desbloqueado para cualquier usuario con cuenta activa
+    if (badge.id === 'stamp-patio-account') {
+      return {
+        ...badge,
+        isLocked: false,
+      };
+    }
+
+    // 3. Sello cuenta Zaguán: desbloqueado si la cuenta está vinculada
+    if (badge.id === 'stamp-zaguan-account') {
+      return {
+        ...badge,
+        isLocked: !hasZaguanLinked,
+      };
+    }
+
+    return badge;
+  });
+}
+
+/**
+ * Función utilitaria para otorgar un nuevo sello a un perfil
+ */
+export function awardPassportStamp(
+  stampId: string,
+  currentStamps: AttendedEventBadge[] = [],
+  extraData?: Partial<AttendedEventBadge>
+): AttendedEventBadge[] {
+  const existing = currentStamps.find((s) => s.id === stampId);
+  if (existing && !existing.isLocked) {
+    return currentStamps;
+  }
+  const baseBadge = PREDEFINED_EVENT_PASSPORT.find((b) => b.id === stampId);
+  if (!baseBadge) return currentStamps;
+
+  const newBadge: AttendedEventBadge = {
+    ...baseBadge,
+    ...extraData,
+    isLocked: false,
+    dateFormatted: extraData?.dateFormatted || 'Hoy',
+  };
+
+  const otherStamps = currentStamps.filter((s) => s.id !== stampId);
+  return [...otherStamps, newBadge];
+}
+
+
