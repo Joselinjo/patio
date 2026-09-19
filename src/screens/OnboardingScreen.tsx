@@ -140,11 +140,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete, 
         {step === 1 && (
           <View style={styles.stepContainer}>
             <View style={styles.heroBadge}>
-              <Ionicons name="sparkles" size={24} color={THEME.colors.primary} />
+              <Ionicons name="person-outline" size={24} color={THEME.colors.primary} />
             </View>
             <Text style={styles.title}>Crea tu identidad</Text>
             <Text style={styles.subtitle}>
-              Elige tu nombre de usuario y el pato que mejor te represente en Patio.
+              Elige tu nombre de usuario y el avatar que mejor te represente en Patio.
             </Text>
 
             {/* Input de Alias */}
@@ -174,7 +174,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete, 
               </TouchableOpacity>
             </View>
 
-            {/* Preview del Pato Seleccionado */}
+            {/* Preview del Avatar Seleccionado */}
             <View style={styles.avatarPreviewCard}>
               <DuckAvatarImage avatar={currentAvatar} size={60} style={{ marginRight: 14 }} />
               <View style={styles.previewMeta}>
@@ -184,8 +184,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete, 
               </View>
             </View>
 
-            {/* Galería de Patos */}
-            <Text style={[styles.sectionLabel, { marginTop: 20 }]}>ELIGE TU PATO</Text>
+            {/* Galería de Avatares */}
+            <Text style={[styles.sectionLabel, { marginTop: 20 }]}>ELIGE TU AVATAR</Text>
             <View style={styles.avatarGrid}>
               {DUCK_AVATARS.map((av) => {
                 const isSelected = av.id === selectedAvatarId;
@@ -267,7 +267,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete, 
               >
                 <View style={[styles.roleIconWrap, userRole === 'external' && styles.roleIconWrapActive]}>
                   <Ionicons
-                    name="sparkles-outline"
+                    name="globe-outline"
                     size={22}
                     color={userRole === 'external' ? THEME.colors.primary : '#475569'}
                   />

@@ -40,6 +40,7 @@ import { ZaguanUnifiedAuthModal } from '../components/ZaguanUnifiedAuthModal';
 import { EventAttendeesModal } from '../components/EventAttendeesModal';
 import { CreateBurstModal } from '../components/CreateBurstModal';
 import { EventPassportSection } from '../components/EventPassportSection';
+import { PatioAdBanner } from '../components/PatioAdBanner';
 import { PostCommentsModal } from '../components/PostCommentsModal';
 import { CampusSelectModal } from '../components/CampusSelectModal';
 import { reactToPost } from '../services/postsService';
@@ -69,7 +70,7 @@ interface PlansAndChatsScreenProps {
 }
 
 export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
-  initialMode = 'attending',
+  initialMode = 'my_plans',
   onNavigateToPlans,
 }) => {
   const { profile, saveProfile } = useProfile();
@@ -125,7 +126,7 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
         isConfirmedByMe: true,
       }).then(() => {
         Alert.alert(
-          '🎉 ¡Plan Guardado!',
+          '¡Plan guardado!',
           `Te has unido con éxito a "${pendingPlanToJoin.title}".`
         );
         setPendingPlanToJoin(null);
@@ -194,6 +195,9 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
             return {
               ...e,
               isConfirmedByMe: newConfirmed,
+              attendeesCount: newConfirmed
+                ? ((e.attendeesCount ?? e.attendingCampusDucks) || 0) + 1
+                : Math.max(0, ((e.attendeesCount ?? e.attendingCampusDucks) || 1) - 1),
               attendingCampusDucks: newConfirmed
                 ? (e.attendingCampusDucks || 0) + 1
                 : Math.max(0, (e.attendingCampusDucks || 1) - 1),
@@ -210,9 +214,12 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
             return {
               ...e,
               isConfirmedByMe: newConfirmed,
+              attendeesCount: newConfirmed
+                ? ((e.attendeesCount ?? e.attendingCampusDucks) || 0) + 1
+                : Math.max(0, ((e.attendeesCount ?? e.attendingCampusDucks) || 1) - 1),
               attendingCampusDucks: newConfirmed
-                ? e.attendingCampusDucks + 1
-                : Math.max(0, e.attendingCampusDucks - 1),
+                ? (e.attendingCampusDucks || 0) + 1
+                : Math.max(0, (e.attendingCampusDucks || 1) - 1),
             };
           }
           return e;
@@ -242,7 +249,7 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
       planLocation: evt.venueName || evt.location,
       planTime: evt.time || evt.dateFormatted,
       planCategory: evt.category,
-      attendeesCount: evt.attendingCampusDucks || 1,
+      attendeesCount: evt.attendeesCount ?? evt.attendingCampusDucks ?? 1,
       isAttendingByMe: true,
       mediaUrl: (evt as any).mediaUrl || evt.imageUrl,
       poll: evt.poll,
@@ -442,41 +449,16 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
               }}
               activeOpacity={0.8}
             >
-              <Ionicons name="sparkles" size={14} color="#FFFFFF" />
+              <Ionicons name="bookmark" size={14} color="#FFFFFF" />
               <Text style={styles.headerMyPlansBtnText}>Planes ({myPlans.length})</Text>
             </TouchableOpacity>
           </View>
         </View>
       )}
 
-      {/* Triple Toggle Segment (Explorar vs. Mis Planes vs. Pasaporte) - Solo en Android (en iOS se accede directo desde la barra de menú inferior Liquid Glass) */}
+      {/* Toggle Segment (Mis Planes vs. Pasaporte) - Solo en Android */}
       {!isWeb && isMobile && Platform.OS !== 'ios' && (
         <View style={styles.toggleContainer}>
-          <TouchableOpacity
-            style={[styles.toggleBtn, activeMode === 'attending' && styles.toggleBtnActive]}
-            onPress={() => setActiveMode('attending')}
-            activeOpacity={0.8}
-          >
-            <View style={styles.toggleBtnContent}>
-              <Ionicons
-                name={activeMode === 'attending' ? 'calendar' : 'calendar-outline'}
-                size={14}
-                color={activeMode === 'attending' ? THEME.colors.primary : '#64748B'}
-              />
-              <Text
-                style={[styles.toggleLabel, activeMode === 'attending' && styles.toggleLabelActive]}
-                numberOfLines={1}
-              >
-                Explorar
-              </Text>
-              <View style={[styles.badgePill, activeMode === 'attending' && styles.badgePillActive]}>
-                <Text style={[styles.badgeText, activeMode === 'attending' && styles.badgeTextActive]}>
-                  {displayedEvents.length}
-                </Text>
-              </View>
-            </View>
-          </TouchableOpacity>
-
           <TouchableOpacity
             style={[styles.toggleBtn, activeMode === 'my_plans' && styles.toggleBtnActive]}
             onPress={() => setActiveMode('my_plans')}
@@ -614,7 +596,7 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
           <View style={[styles.myPlansBanner, isMobile && styles.myPlansBannerMobile]}>
             <View style={[styles.myPlansBannerTextWrap, isMobile && styles.myPlansBannerTextWrapMobile]}>
               <View style={styles.myPlansBannerTagRow}>
-                <Ionicons name="sparkles" size={13} color={THEME.colors.primary} />
+                <Ionicons name="calendar-outline" size={13} color={THEME.colors.primary} />
                 <Text style={styles.myPlansBannerTagText}>TU AGENDA UNIVERSITARIA</Text>
               </View>
               <Text style={styles.myPlansBannerTitle}>Mis Planes Confirmados</Text>
@@ -690,7 +672,7 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
 
                   <View style={styles.guestSchemeItem}>
                     <View style={[styles.guestSchemeIconBox, { backgroundColor: '#F5F3FF' }]}>
-                      <Ionicons name="sparkles" size={18} color="#7C3AED" />
+                      <Ionicons name="create-outline" size={18} color="#7C3AED" />
                     </View>
                     <View style={styles.guestSchemeContent}>
                       <Text style={styles.guestSchemeTitle}>Gestión de Planes</Text>
@@ -718,31 +700,31 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
                 {isUserLoggedIn ? (
                   <>
                     <TouchableOpacity
-                      style={[styles.emptyMyPlansPrimaryBtn, isNarrow && { flex: 1, minWidth: 140 }]}
-                      onPress={handleOpenCreatePlan}
-                      activeOpacity={0.85}
-                    >
-                      <Ionicons name="add-circle" size={17} color="#FFFFFF" />
-                      <Text style={styles.emptyMyPlansPrimaryText} numberOfLines={1}>Publicar un Plan</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.emptyMyPlansSecondaryBtn, isNarrow && { flex: 1, minWidth: 140 }]}
+                      style={styles.emptyMyPlansPrimaryBtn}
                       onPress={() => {
                         setActiveMode('attending');
                         if (onNavigateToPlans) {
                           onNavigateToPlans();
                         }
                       }}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="search-outline" size={16} color="#FFFFFF" />
+                      <Text style={styles.emptyMyPlansPrimaryText} numberOfLines={1}>Explorar Eventos</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.emptyMyPlansSecondaryBtn}
+                      onPress={handleOpenCreatePlan}
                       activeOpacity={0.8}
                     >
-                      <Ionicons name="search-outline" size={15} color="#0F172A" />
-                      <Text style={styles.emptyMyPlansSecondaryText} numberOfLines={1}>Explorar Eventos</Text>
+                      <Ionicons name="add-circle-outline" size={16} color="#334155" />
+                      <Text style={styles.emptyMyPlansSecondaryText} numberOfLines={1}>Publicar un Plan</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
                   <>
                     <TouchableOpacity
-                      style={[styles.emptyMyPlansPrimaryBtn, isNarrow && { flex: 1, minWidth: 135 }]}
+                      style={styles.emptyMyPlansPrimaryBtn}
                       onPress={() => {
                         setActiveMode('attending');
                         if (onNavigateToPlans) {
@@ -759,7 +741,8 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
               </View>
             </View>
           ) : (
-            myPlans.map((evt: PlannedEvent) => {
+            myPlans.map((evt: PlannedEvent, index: number) => {
+              const showAdAfter = (index + 1) % 3 === 0 && index + 1 < myPlans.length;
               const isCreated = Boolean(
                 evt.isCreatedByMe ||
                 (profile?.alias && profile.alias !== 'Invitado' && evt.hostAlias === profile.alias) ||
@@ -775,7 +758,8 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
                 : (evt.time || 'Hoy');
 
               return (
-                <View key={evt.id} style={styles.eventCard}>
+                <React.Fragment key={evt.id}>
+                  <View style={styles.eventCard}>
                   <View style={[styles.eventCardInner, isNarrow && styles.eventCardInnerNarrow]}>
                     {/* En móvil / web móvil: Foto horizontal arriba sin recortar ni aplastar */}
                     {Boolean(evt.imageUrl) && isNarrow && (
@@ -1021,8 +1005,12 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
                     )}
                   </View>
                 </View>
-              );
-            })
+                {showAdAfter && (
+                  <PatioAdBanner />
+                )}
+              </React.Fragment>
+            );
+          })
           )}
         </ScrollView>
       )}
@@ -1969,12 +1957,11 @@ const styles = StyleSheet.create({
   },
   emptyMyPlansActions: {
     width: '100%',
-    maxWidth: 460,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 10,
+    maxWidth: 240,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 8,
+    marginTop: 6,
   },
   emptyMyPlansPrimaryBtn: {
     flexDirection: 'row',
@@ -2006,13 +1993,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     ...Platform.select({
       ios: {
-        backgroundColor: 'rgba(241, 245, 249, 0.85)',
+        backgroundColor: '#F1F5F9',
         borderRadius: 14,
         borderWidth: 0.6,
         borderColor: 'rgba(203, 213, 225, 0.7)',
@@ -2020,7 +2009,7 @@ const styles = StyleSheet.create({
     }),
   },
   emptyMyPlansSecondaryText: {
-    color: '#0F172A',
+    color: '#334155',
     fontSize: 13,
     fontWeight: '700',
   },

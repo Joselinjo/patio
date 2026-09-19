@@ -14,7 +14,18 @@ const PRODUCTION_DOMAIN = 'https://zaguanpatio.com';
  */
 export function getSmartBaseUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
-    // Si estamos en localhost o dominio propio, usar el origen actual
+    const hostname = window.location.hostname;
+    // Si estamos en entorno de desarrollo local (localhost o IP de red local),
+    // usar PRODUCTION_DOMAIN para que rastreadores externos como WhatsApp puedan acceder y mostrar la vista previa con imagen.
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname.startsWith('192.168.') ||
+      hostname.startsWith('10.') ||
+      hostname.endsWith('.local')
+    ) {
+      return PRODUCTION_DOMAIN;
+    }
     return window.location.origin;
   }
   return PRODUCTION_DOMAIN;
@@ -103,7 +114,7 @@ export function getSmartEventShareText(item: SmartLinkShareItem): { text: string
 
   return {
     title: displayTitle,
-    text: '',
+    text: `Únete al plan: "${displayTitle}" en Patio`,
     url,
   };
 }
@@ -112,7 +123,7 @@ export function getSmartEventShareText(item: SmartLinkShareItem): { text: string
  * Comparte cualquier evento mediante Web Share API, Clipboard o React Native Share
  */
 export async function shareSmartEvent(item: SmartLinkShareItem): Promise<void> {
-  const { url, title } = getSmartEventShareText(item);
+  const { url, title, text } = getSmartEventShareText(item);
 
   if (Platform.OS === 'web') {
     // Intentar Web Share nativo (navegadores móviles y soportados)
@@ -120,6 +131,7 @@ export async function shareSmartEvent(item: SmartLinkShareItem): Promise<void> {
       try {
         await (navigator as any).share({
           title,
+          text: `${text}:`,
           url,
         });
         return;
@@ -133,8 +145,8 @@ export async function shareSmartEvent(item: SmartLinkShareItem): Promise<void> {
       try {
         await navigator.clipboard.writeText(url);
         Alert.alert(
-          '🔗 Enlace copiado',
-          'El enlace se ha copiado al portapapeles.'
+          'Enlace copiado',
+          'El enlace del plan se ha copiado. Al pegarlo en WhatsApp o chats, se mostrará la tarjeta de vista previa con imagen.'
         );
         return;
       } catch {
@@ -150,7 +162,7 @@ export async function shareSmartEvent(item: SmartLinkShareItem): Promise<void> {
   try {
     await Share.share({
       title,
-      message: url,
+      message: Platform.OS === 'android' ? `${url}` : `${text}\n${url}`,
       url: Platform.OS === 'ios' ? url : undefined,
     });
   } catch (err) {
@@ -194,6 +206,7 @@ export async function resolveSmartEventLink(params: ResolveSmartLinkParams): Pro
         time: params.when || 'Próximamente',
         venueName: params.where || 'Granada',
         location: params.where || 'Granada',
+        attendeesCount: 1,
         attendingCampusDucks: 1,
         myCampus: 'fuentenueva',
         isConfirmedByMe: false,
@@ -372,6 +385,7 @@ export async function resolveSmartEventLink(params: ResolveSmartLinkParams): Pro
         time: finalWhen,
         venueName: finalWhere,
         location: finalWhere,
+        attendeesCount: finalAttendees,
         attendingCampusDucks: finalAttendees,
         myCampus: data.campusId || baseInitialPost?.campusId || baseInitialEvent?.myCampus || baseLocal?.myCampus || 'fuentenueva',
         isConfirmedByMe: false,

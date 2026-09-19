@@ -28,7 +28,7 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
         brandColor: '#00AFF5',
         accentBg: '#E0F7FF',
         icon: 'car-sport',
-        actionText: 'Ver viaje en BlaBlaCar ↗',
+        actionText: 'Ver viaje en BlaBlaCar',
         tag: 'Viaje / Coche',
         url,
       };
@@ -42,7 +42,7 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
         brandColor: '#E11D48',
         accentBg: '#FFE4E6',
         icon: 'tennisball',
-        actionText: 'Unirse al partido en Playtomic ↗',
+        actionText: 'Unirse al partido en Playtomic',
         tag: 'Pádel / Tenis',
         url,
       };
@@ -56,7 +56,7 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
         brandColor: '#EA4335',
         accentBg: '#FEE2E2',
         icon: 'location',
-        actionText: 'Ver ubicación en Maps ↗',
+        actionText: 'Ver ubicación en Maps',
         tag: 'Punto de Encuentro',
         url,
       };
@@ -70,7 +70,7 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
         brandColor: '#7C3AED',
         accentBg: '#F5F3FF',
         icon: 'ticket',
-        actionText: 'Ver entradas en Fourvenues ↗',
+        actionText: 'Ver entradas en Fourvenues',
         tag: 'Fiesta / Entrada',
         url,
       };
@@ -83,8 +83,8 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
         name: 'Zaguán',
         brandColor: '#D97706',
         accentBg: '#FEF3C7',
-        icon: 'sparkles',
-        actionText: 'Ver evento en Zaguán ↗',
+        icon: 'calendar',
+        actionText: 'Ver evento en Zaguán',
         tag: 'Evento Universitario',
         url,
       };
@@ -98,7 +98,7 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
         brandColor: '#2563EB',
         accentBg: '#DBEAFE',
         icon: 'document-text',
-        actionText: 'Descargar apuntes en Wuolah ↗',
+        actionText: 'Descargar apuntes en Wuolah',
         tag: 'Apuntes / Estudio',
         url,
       };
@@ -112,7 +112,7 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
         brandColor: '#FC4C02',
         accentBg: '#FFEDD5',
         icon: 'bicycle',
-        actionText: 'Ver ruta en Strava ↗',
+        actionText: 'Ver ruta en Strava',
         tag: 'Ruta / Deporte',
         url,
       };
@@ -126,7 +126,7 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
         brandColor: '#E1306C',
         accentBg: '#FDF2F8',
         icon: 'logo-instagram',
-        actionText: 'Ver cartel en Instagram ↗',
+        actionText: 'Ver cartel en Instagram',
         tag: 'Cartel Oficial',
         url,
       };
@@ -139,7 +139,7 @@ export function detectSmartEmbed(rawUrl?: string): SmartEmbedInfo | null {
       brandColor: '#475569',
       accentBg: '#F1F5F9',
       icon: 'open-outline',
-      actionText: 'Abrir enlace oficial ↗',
+      actionText: 'Abrir enlace oficial',
       tag: 'Enlace Web',
       url,
     };
@@ -156,8 +156,8 @@ export function getWhatsAppLink(phone: string, planTitle?: string): string {
   // Si tiene 9 dígitos (móvil español estándar), añadir prefijo 34
   const fullPhone = cleanPhone.length === 9 ? `34${cleanPhone}` : cleanPhone;
   const message = planTitle
-    ? `¡Hola! Te escribo desde Patio por tu plan: "${planTitle}" 🦆`
-    : `¡Hola! Te escribo desde Patio por tu plan en el campus 🦆`;
+    ? `¡Hola! Te escribo desde Patio por tu plan: "${planTitle}"`
+    : `¡Hola! Te escribo desde Patio por tu plan en el campus`;
   return `https://wa.me/${fullPhone}?text=${encodeURIComponent(message)}`;
 }
 

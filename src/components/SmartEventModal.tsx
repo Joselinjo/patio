@@ -17,7 +17,6 @@ import { PlannedEvent } from '../types';
 import { DUCK_AVATARS } from '../constants/avatars';
 import { CAMPUSES } from '../constants/campuses';
 import { DuckAvatarImage } from './DuckAvatarImage';
-import { SmartEmbedCard } from './SmartEmbedCard';
 import { shareSmartEvent } from '../services/smartLinkService';
 import { isPlanFromPatio } from '../services/localPlansService';
 import { getEventWebUrl } from '../services/zaguanEventsService';
@@ -107,7 +106,7 @@ export const getCategoryIcon = (
     return 'color-palette-outline';
   }
 
-  return 'sparkles-outline';
+  return 'calendar-outline';
 };
 
 interface SmartEventModalProps {
@@ -171,11 +170,12 @@ export const SmartEventModal: React.FC<SmartEventModalProps> = ({
     onClose();
   };
 
-  const targetWebUrl = plan.url || plan.sourceUrl || plan.content?.match(/https?:\/\/[^\s\n\r\)]+/)?.[0] || getEventWebUrl(plan);
+  // Para planes de Patio nativos, no existe web externa ni zaguan.es. Solo eventos externos con URL real tienen web.
+  const targetWebUrl = !isPatio ? getEventWebUrl(plan) : null;
 
   const handleOpenUrl = async (urlToOpen?: string | null) => {
     const finalUrl = urlToOpen || targetWebUrl;
-    if (!finalUrl) return;
+    if (!finalUrl || finalUrl.includes('zaguan.es')) return;
 
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
@@ -207,6 +207,9 @@ export const SmartEventModal: React.FC<SmartEventModalProps> = ({
             if (/[.,;]$/.test(cleanUrl)) {
               trailingPunct = cleanUrl.slice(-1);
               cleanUrl = cleanUrl.slice(0, -1);
+            }
+            if (cleanUrl.toLowerCase().includes('zaguan.es')) {
+              return null;
             }
             return (
               <React.Fragment key={index}>
@@ -256,8 +259,7 @@ export const SmartEventModal: React.FC<SmartEventModalProps> = ({
             </View>
 
             <View style={styles.headerActions}>
-              {!isPatio ? (
-                // Para eventos de Zaguán, enlace web oficial clickable en vez del botón redundante de compartir
+              {!isPatio && Boolean(targetWebUrl) && (
                 <TouchableOpacity
                   onPress={() => handleOpenUrl(targetWebUrl)}
                   style={[styles.actionIconBtn, styles.actionIconBtnWeb]}
@@ -266,7 +268,8 @@ export const SmartEventModal: React.FC<SmartEventModalProps> = ({
                 >
                   <Ionicons name="open-outline" size={17} color="#0284C7" />
                 </TouchableOpacity>
-              ) : (
+              )}
+              {isPatio && (
                 <TouchableOpacity
                   onPress={handleShareCurrent}
                   style={styles.actionIconBtn}
@@ -340,12 +343,6 @@ export const SmartEventModal: React.FC<SmartEventModalProps> = ({
               </View>
             )}
 
-            {/* Embed Inteligente si existe (BlaBlaCar, Playtomic, Strava, Spotify o planes de Patio) */}
-            {Boolean(plan.smartEmbedUrl || (isPatio && plan.url)) && (
-              <View style={styles.embedWrap}>
-                <SmartEmbedCard url={plan.smartEmbedUrl || plan.url} />
-              </View>
-            )}
 
             {/* Estado de Invitado vs Conectado */}
             {!isLoggedIn && (

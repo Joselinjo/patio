@@ -167,7 +167,7 @@ export const JoinPrivatePlanModal: React.FC<JoinPrivatePlanModalProps> = ({
             <View style={styles.successContainer}>
               <View style={[styles.successBadge, !isLoggedIn && styles.guestBadge]}>
                 <Ionicons
-                  name={isLoggedIn ? 'sparkles' : 'key'}
+                  name={isLoggedIn ? 'checkmark-circle' : 'key'}
                   size={14}
                   color={isLoggedIn ? '#16A34A' : '#7C3AED'}
                 />

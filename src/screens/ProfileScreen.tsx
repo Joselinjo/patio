@@ -136,7 +136,7 @@ export const ProfileScreen: React.FC = () => {
                 </View>
 
                 <Text style={styles.guestCardDesc}>
-                  Has conectado con <Text style={{ fontWeight: '700', color: '#0F172A' }}>{currentUser?.email}</Text>. Para publicar y participar en El Patio, elige tu pato y alias.
+                  Has conectado con <Text style={{ fontWeight: '700', color: '#0F172A' }}>{currentUser?.email}</Text>. Para publicar y participar en El Patio, completa tu perfil con un avatar y alias.
                 </Text>
 
                 <TouchableOpacity
@@ -148,7 +148,7 @@ export const ProfileScreen: React.FC = () => {
                   activeOpacity={0.85}
                 >
                   <Ionicons name="person-add-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                  <Text style={styles.primaryBtnText}>ELEGIR PATO Y COMPLETAR PERFIL</Text>
+                  <Text style={styles.primaryBtnText}>COMPLETAR PERFIL</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -339,6 +339,33 @@ export const ProfileScreen: React.FC = () => {
           </View>
         </View>
 
+        {/* Enlaces Legales requeridos por Google */}
+        <View style={styles.legalLinksRow}>
+          <TouchableOpacity
+            onPress={() => Linking.openURL('https://www.zaguanapp.com/terms')}
+            style={styles.legalLinkBtn}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.legalLinkText}>Términos de Uso</Text>
+          </TouchableOpacity>
+          <Text style={styles.legalLinkDot}>•</Text>
+          <TouchableOpacity
+            onPress={() => Linking.openURL('https://www.zaguanapp.com/privacy')}
+            style={styles.legalLinkBtn}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.legalLinkText}>Privacidad</Text>
+          </TouchableOpacity>
+          <Text style={styles.legalLinkDot}>•</Text>
+          <TouchableOpacity
+            onPress={() => Linking.openURL('https://www.zaguanapp.com/legacy')}
+            style={styles.legalLinkBtn}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.legalLinkText}>Aviso Legal</Text>
+          </TouchableOpacity>
+        </View>
+
         <Text style={styles.versionText}>Versión 1.0.0 (Patio • Zaguán)</Text>
 
         {/* Footer Info (Idéntico a Zaguán) */}
@@ -360,12 +387,12 @@ export const ProfileScreen: React.FC = () => {
 
 
 
-      {/* Modal Cambio de Pato (Para usuarios verificados) */}
+      {/* Modal Cambio de Avatar (Para usuarios verificados) */}
       {showChangeDuckModal && (
         <View style={styles.changeDuckBackdrop}>
           <View style={styles.changeDuckCard}>
             <View style={styles.changeDuckHeader}>
-              <Text style={styles.changeDuckTitle}>Elige tu Pato</Text>
+              <Text style={styles.changeDuckTitle}>Elige tu Avatar</Text>
               <TouchableOpacity onPress={() => setShowChangeDuckModal(false)} style={styles.closeBtn}>
                 <Feather name="x" size={20} color="#0F172A" />
               </TouchableOpacity>
@@ -840,5 +867,26 @@ const styles = StyleSheet.create({
   duckOptionTagline: {
     fontSize: 12,
     color: '#64748B',
+  },
+  legalLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  legalLinkBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  legalLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.colors.primary,
+  },
+  legalLinkDot: {
+    fontSize: 12,
+    color: '#94A3B8',
   },
 });

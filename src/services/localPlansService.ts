@@ -357,6 +357,7 @@ export async function toggleAttendPostSync(
       venueName: post.planLocation || 'Granada',
       location: post.planLocation || 'Granada',
       price: 'A escote',
+      attendeesCount: post.attendeesCount || 0,
       attendingCampusDucks: post.attendeesCount || 0,
       myCampus: post.campusId,
       isConfirmedByMe: true,
@@ -470,7 +471,7 @@ export function plannedEventToBurstPost(
     reactions: event.reactions || { cuacks: 1, fire: 0, skull: 0, coffee: 0 },
     commentsCount: event.commentsCount || 0,
     reportsCount: 0,
-    attendeesCount: event.attendingCampusDucks || 1,
+    attendeesCount: event.attendeesCount ?? event.attendingCampusDucks ?? 1,
     isAttendingByMe: isPostAttendedSync(event.id) || Boolean(event.isConfirmedByMe),
     isCreatedByMe: isCreatedByMe,
     poll: event.poll,
@@ -500,8 +501,8 @@ export function isPlanFromPatio(p?: {
     p.isPatioPlan ||
     p.isCreatedByMe ||
     p.isPrivate ||
-    (p.id && (p.id.startsWith('pe-user-') || p.id.startsWith('post-') || p.id.startsWith('plan-'))) ||
-    (p.zaguanId && p.zaguanId.startsWith('patio-'))
+    (p.id && (p.id.startsWith('pe-user-') || p.id.startsWith('post-') || p.id.startsWith('plan-') || p.id.startsWith('patio-'))) ||
+    (p.zaguanId && (p.zaguanId.startsWith('patio-') || p.zaguanId.startsWith('pe-user-') || p.zaguanId.startsWith('plan-')))
   );
 }
 
@@ -559,7 +560,7 @@ export async function savePrivatePlanToFirestore(plan: PlannedEvent): Promise<vo
       reactions: plan.reactions || { cuacks: 1, fire: 0, skull: 0, coffee: 0 },
       commentsCount: 0,
       reportsCount: 0,
-      attendeesCount: plan.attendingCampusDucks || 1,
+      attendeesCount: plan.attendeesCount ?? plan.attendingCampusDucks ?? 1,
       createdAt: new Date().toISOString(),
       serverCreatedAt: serverTimestamp(),
     };
@@ -664,13 +665,14 @@ export async function joinPlanByInvitationCode(
         venueName: data.planLocation || data.venueName || data.location || 'Granada',
         location: data.planLocation || data.location || data.venueName || 'Granada',
         price: data.price || 'A escote',
+        attendeesCount: (data.attendeesCount || 1) + 1,
         attendingCampusDucks: (data.attendeesCount || 1) + 1,
         myCampus: data.campusId || data.myCampus || 'fuentenueva',
         isConfirmedByMe: true,
         isPrivate: true,
         invitationCode: data.invitationCode || code,
         hostAlias: data.authorAlias || data.hostAlias || 'Amigo',
-        fomoBadge: '🔒 Plan de Amigos',
+        fomoBadge: 'Plan de Amigos',
         bgTheme: data.bgTheme || 'amber',
         imageUrl: data.mediaUrl || data.imageUrl || undefined,
         poll: data.poll || undefined,
@@ -724,13 +726,14 @@ export async function joinPlanByInvitationCode(
         venueName: data.venueName || data.location || 'Granada',
         location: data.location || data.venueName || 'Granada',
         price: data.price || 'A escote',
-        attendingCampusDucks: (data.attendingCampusDucks || 1) + 1,
+        attendeesCount: (data.attendeesCount || data.attendingCampusDucks || 1) + 1,
+        attendingCampusDucks: (data.attendeesCount || data.attendingCampusDucks || 1) + 1,
         myCampus: data.myCampus || 'fuentenueva',
         isConfirmedByMe: true,
         isPrivate: true,
         invitationCode: data.invitationCode || code,
         hostAlias: data.hostAlias || 'Amigo',
-        fomoBadge: '🔒 Plan de Amigos',
+        fomoBadge: 'Plan de Amigos',
         bgTheme: data.bgTheme || 'amber',
         imageUrl: data.imageUrl || undefined,
         poll: data.poll || undefined,
@@ -763,7 +766,8 @@ export async function joinPlanByInvitationCode(
     const joinedPlan: PlannedEvent = {
       ...initialMatch,
       isConfirmedByMe: true,
-      attendingCampusDucks: (initialMatch.attendingCampusDucks || 1) + 1,
+      attendeesCount: (initialMatch.attendeesCount || initialMatch.attendingCampusDucks || 1) + 1,
+      attendingCampusDucks: (initialMatch.attendeesCount || initialMatch.attendingCampusDucks || 1) + 1,
     };
     if (shouldSaveLocally) {
       await saveLocalCreatedPlan(joinedPlan);
@@ -791,9 +795,13 @@ export async function sharePrivatePlanInvitation(plan: PlannedEvent): Promise<vo
   const code = plan.invitationCode;
   if (!code) return;
 
-  const origin = (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin)
-    ? window.location.origin
-    : 'https://zaguanpatio.com';
+  let origin = 'https://zaguanpatio.com';
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1' && !host.startsWith('192.168.') && !host.startsWith('10.')) {
+      origin = window.location.origin;
+    }
+  }
   const url = `${origin}/?c=${encodeURIComponent(code.trim().toUpperCase())}`;
   const shareText = `Plan privado: "${plan.title}" (Código: ${code})\n${url}`;
 
@@ -812,7 +820,7 @@ export async function sharePrivatePlanInvitation(plan: PlannedEvent): Promise<vo
       try {
         await navigator.clipboard.writeText(url);
         Alert.alert(
-          '🔗 Enlace inteligente copiado',
+          'Enlace copiado',
           `El enlace directo para tus amigos ya está copiado en tu portapapeles.\n\nAl pincharlo, se les introducirá el código automáticamente y podrán unirse al plan.`
         );
         return;

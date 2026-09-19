@@ -281,6 +281,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           return {
             ...e,
             isConfirmedByMe: willAttend,
+            attendeesCount: Math.max(0, ((e.attendeesCount ?? e.attendingCampusDucks) || 0) + delta),
             attendingCampusDucks: Math.max(0, (e.attendingCampusDucks || 0) + delta),
           };
         }
@@ -827,29 +828,29 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             onPress={() => setTimeFilter('all')}
             activeOpacity={0.8}
           >
-            <Ionicons name="sparkles-outline" size={13} color={timeFilter === 'all' ? '#FFFFFF' : '#64748B'} />
+            <Ionicons name="layers-outline" size={13} color={timeFilter === 'all' ? '#FFFFFF' : '#64748B'} />
             <Text style={[styles.timeChipText, timeFilter === 'all' && styles.timeChipTextActive]}>
               Todos
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.timeChip, timeFilter === 'today' && styles.timeChipTodayActive]}
+            style={[styles.timeChip, timeFilter === 'today' && styles.timeChipActive]}
             onPress={() => setTimeFilter(timeFilter === 'today' ? 'all' : 'today')}
             activeOpacity={0.8}
           >
-            <Ionicons name="flame" size={14} color={timeFilter === 'today' ? '#FFFFFF' : '#DC2626'} />
+            <Ionicons name="flame-outline" size={13} color={timeFilter === 'today' ? '#FFFFFF' : '#475569'} />
             <Text style={[styles.timeChipText, timeFilter === 'today' && styles.timeChipTextActive]}>
               Hoy {todayCount > 0 ? `(${todayCount})` : ''}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.timeChip, timeFilter === 'tomorrow' && styles.timeChipTomorrowActive]}
+            style={[styles.timeChip, timeFilter === 'tomorrow' && styles.timeChipActive]}
             onPress={() => setTimeFilter(timeFilter === 'tomorrow' ? 'all' : 'tomorrow')}
             activeOpacity={0.8}
           >
-            <Ionicons name="flash" size={13} color={timeFilter === 'tomorrow' ? '#FFFFFF' : '#D97706'} />
+            <Ionicons name="flash-outline" size={13} color={timeFilter === 'tomorrow' ? '#FFFFFF' : '#475569'} />
             <Text style={[styles.timeChipText, timeFilter === 'tomorrow' && styles.timeChipTextActive]}>
               Mañana {tomorrowCount > 0 ? `(${tomorrowCount})` : ''}
             </Text>
@@ -1249,64 +1250,6 @@ const styles = StyleSheet.create({
     color: '#92400E',
     fontWeight: '800',
   },
-  fomoTicker: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginBottom: 12,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#FED7AA',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#F97316',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 5,
-      },
-      default: { elevation: 2 },
-    }),
-  },
-  fomoTickerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    paddingRight: 8,
-  },
-  fomoTickerCalendarCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#FEF3C7',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fomoTickerTag: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#EA580C',
-    backgroundColor: '#FFF7ED',
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 4,
-    borderWidth: 0.8,
-    borderColor: '#FFEDD5',
-  },
-  fomoTickerPeople: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: THEME.colors.primary,
-  },
-  fomoTickerTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: THEME.colors.text,
-    marginTop: 2,
-  },
   timeFilterContainer: {
     backgroundColor: '#FFFFFF',
     paddingVertical: 8,
@@ -1352,14 +1295,6 @@ const styles = StyleSheet.create({
   timeChipActive: {
     backgroundColor: '#0F172A',
     borderColor: '#0F172A',
-  },
-  timeChipTodayActive: {
-    backgroundColor: '#DC2626',
-    borderColor: '#DC2626',
-  },
-  timeChipTomorrowActive: {
-    backgroundColor: '#D97706',
-    borderColor: '#D97706',
   },
   timeChipText: {
     fontSize: 12,

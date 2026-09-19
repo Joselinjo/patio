@@ -26,6 +26,7 @@ export const PatioAdBanner: React.FC<PatioAdBannerProps> = ({
   variant = 'feed',
 }) => {
   const { profile } = useProfile();
+  const adPushedRef = React.useRef(false);
 
   // Calcular sellos desbloqueados del pasaporte
   const userStamps = profile?.stamps || [];
@@ -36,6 +37,17 @@ export const PatioAdBanner: React.FC<PatioAdBannerProps> = ({
   const isAdFree = Boolean(
     profile?.isAdFree || (totalStamps > 0 && unlockedCount >= totalStamps)
   );
+
+  React.useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && !isAdFree) {
+      if (!adPushedRef.current) {
+        try {
+          ((window as any).adsbygoogle = (window as any).adsbygoogle || []).push({});
+          adPushedRef.current = true;
+        } catch { }
+      }
+    }
+  }, [isAdFree]);
 
   if (isAdFree) {
     return null;
@@ -52,13 +64,13 @@ export const PatioAdBanner: React.FC<PatioAdBannerProps> = ({
       return (
         <View style={[styles.nativeContainer, variant === 'bottom' && styles.bottomFixed, style]}>
           <View style={styles.adHeaderMotivation}>
-            <Ionicons name="sparkles" size={11} color="#D97706" />
+            <Ionicons name="ribbon-outline" size={12} color="#D97706" />
             <Text style={styles.adHeaderMotivationText}>
               Completa tu Pasaporte ({unlockedCount}/{totalStamps}) para desactivar anuncios
             </Text>
             {onNavigateToPassport && (
               <TouchableOpacity onPress={onNavigateToPassport} activeOpacity={0.7}>
-                <Text style={styles.adHeaderLink}>Ver sellos ➔</Text>
+                <Text style={styles.adHeaderLink}>Ver sellos</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -76,7 +88,37 @@ export const PatioAdBanner: React.FC<PatioAdBannerProps> = ({
     }
   }
 
-  // 2. En Entorno Web o Fallback: Tarjeta limpia y motivacional de la comunidad
+  // 2. En Entorno Web: Bloque controlado y acotado de AdSense para no violar políticas
+  if (Platform.OS === 'web') {
+    return (
+      <View style={[styles.webBannerContainer, variant === 'bottom' && styles.bottomFixed, style]}>
+        <View style={styles.adHeaderMotivation}>
+          <Ionicons name="ribbon-outline" size={12} color="#D97706" />
+          <Text style={styles.adHeaderMotivationText}>
+            Completa tu Pasaporte ({unlockedCount}/{totalStamps}) para desactivar anuncios
+          </Text>
+          {onNavigateToPassport && (
+            <TouchableOpacity onPress={onNavigateToPassport} activeOpacity={0.7}>
+              <Text style={styles.adHeaderLink}>Ver sellos</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Bloque manual controlado de Google AdSense SOLO en Web */}
+        <View style={styles.adSlotWrap}>
+          {React.createElement('ins', {
+            className: 'adsbygoogle',
+            style: { display: 'block', width: '100%', minHeight: 90, textAlign: 'center' },
+            'data-ad-client': 'ca-pub-4019510864953168',
+            'data-ad-format': 'auto',
+            'data-full-width-responsive': 'true',
+          })}
+        </View>
+      </View>
+    );
+  }
+
+  // 3. Fallback Nativo para iOS / Android (cuando la librería nativa de AdMob aún no está en el cliente de desarrollo)
   return (
     <View style={[styles.webBannerContainer, variant === 'bottom' && styles.bottomFixed, style]}>
       <View style={styles.webBannerLeft}>
@@ -88,7 +130,7 @@ export const PatioAdBanner: React.FC<PatioAdBannerProps> = ({
             ¿Quieres Patio 100% libre de anuncios?
           </Text>
           <Text style={styles.webBannerSubtitle}>
-            Completa los sellos de tu Pasaporte Universitario ({unlockedCount}/{totalStamps}) y tu cuenta quedará sin publicidad de por vida.
+            Completa los sellos de tu Pasaporte ({unlockedCount}/{totalStamps}) para desactivar la publicidad de por vida.
           </Text>
         </View>
       </View>
@@ -136,17 +178,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   webBannerContainer: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    justifyContent: 'center',
+    gap: 8,
     backgroundColor: '#F8FAFC',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: '#E2E8F0',
     marginVertical: 10,
+  },
+  adSlotWrap: {
+    width: '100%',
+    minHeight: 90,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
   webBannerLeft: {
     flex: 1,

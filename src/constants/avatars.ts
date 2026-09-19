@@ -4,7 +4,6 @@ export const DUCK_AVATARS: DuckAvatar[] = [
   {
     id: 'pato-clasico',
     name: 'Pato Original',
-    emoji: '🦆',
     iconName: 'shield-checkmark',
     tagline: 'El guardián auténtico del Patio',
     bgColor: '#7A1A24',
@@ -14,7 +13,6 @@ export const DUCK_AVATARS: DuckAvatar[] = [
   {
     id: 'pato-incognito',
     name: 'Pato Incógnito',
-    emoji: '🕵️‍♂️',
     iconName: 'glasses',
     tagline: 'Se entera de todo antes que nadie',
     bgColor: '#1E293B',
@@ -24,8 +22,7 @@ export const DUCK_AVATARS: DuckAvatar[] = [
   {
     id: 'pato-fiestero',
     name: 'Pato Nocturno',
-    emoji: '🪩',
-    iconName: 'sparkles',
+    iconName: 'moon',
     tagline: 'Los jueves universitarios no se negocian',
     bgColor: '#7C3AED',
     accentColor: '#C084FC',
@@ -34,7 +31,6 @@ export const DUCK_AVATARS: DuckAvatar[] = [
   {
     id: 'pato-cafetero',
     name: 'Pato Cafetero',
-    emoji: '☕',
     iconName: 'cafe',
     tagline: 'Tres cafés con leche antes de las 10:00',
     bgColor: '#78350F',
@@ -44,7 +40,6 @@ export const DUCK_AVATARS: DuckAvatar[] = [
   {
     id: 'pato-academico',
     name: 'Pato Académico',
-    emoji: '🎓',
     iconName: 'school',
     tagline: 'Sobreviviendo a base de apuntes limpios',
     bgColor: '#1D4ED8',
@@ -54,7 +49,6 @@ export const DUCK_AVATARS: DuckAvatar[] = [
   {
     id: 'pato-zen',
     name: 'Pato Zen',
-    emoji: '🧘',
     iconName: 'leaf',
     tagline: 'Tranquilidad frente a los exámenes',
     bgColor: '#047857',
@@ -64,7 +58,6 @@ export const DUCK_AVATARS: DuckAvatar[] = [
   {
     id: 'pato-bohemio',
     name: 'Pato Bohemio',
-    emoji: '🎨',
     iconName: 'color-palette',
     tagline: 'Viviendo entre Bellas Artes y el Realejo',
     bgColor: '#BE185D',
@@ -74,7 +67,6 @@ export const DUCK_AVATARS: DuckAvatar[] = [
   {
     id: 'pato-deportista',
     name: 'Pato Runner',
-    emoji: '🏃',
     iconName: 'fitness',
     tagline: 'Paseíllos universitarios a toda velocidad',
     bgColor: '#0D9488',

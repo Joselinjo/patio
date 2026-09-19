@@ -22,7 +22,7 @@ export interface Campus {
 export interface DuckAvatar {
   id: string;
   name: string;
-  emoji: string;
+  emoji?: string;
   iconName?: string;
   tagline: string;
   bgColor: string;
@@ -150,12 +150,13 @@ export interface PlannedEvent {
   location: string;
   venueName: string;
   price?: string;
-  attendingCampusDucks: number; // Students from your campus going
+  attendeesCount: number;
+  attendingCampusDucks?: number; // Campo heredado (asistentes)
   myCampus: CampusId;
   isConfirmedByMe: boolean;
   attendees?: EventAttendee[];
   isPrivate?: boolean;
-  fomoBadge?: string; // e.g. "🔥 Se llena hoy", "⚡ Tendencia Fuentenueva"
+  fomoBadge?: string; // e.g. "Se llena hoy", "Tendencia Fuentenueva"
   invitationCode?: string;
   hostAlias?: string;
   authorAvatarId?: string;

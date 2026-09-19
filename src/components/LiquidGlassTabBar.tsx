@@ -28,15 +28,9 @@ interface LiquidGlassTabBarProps {
 const TABS: TabItemConfig[] = [
   {
     id: 'feed',
-    label: 'Feed',
+    label: 'El Patio',
     iconActive: 'flame',
     iconInactive: 'flame-outline',
-  },
-  {
-    id: 'plans',
-    label: 'Explorar',
-    iconActive: 'search',
-    iconInactive: 'search-outline',
   },
   {
     id: 'my_plans',
@@ -52,7 +46,7 @@ const TABS: TabItemConfig[] = [
   },
   {
     id: 'profile',
-    label: 'Pato',
+    label: 'Mi Perfil',
     iconActive: 'person',
     iconInactive: 'person-outline',
   },
@@ -86,7 +80,7 @@ export const LiquidGlassTabBar: React.FC<LiquidGlassTabBarProps> = ({
   activeIndexRef.current = activeIndex;
 
   const screenWidth = Dimensions.get('window').width;
-  const initialBarWidth = Math.min(340, Math.max(280, screenWidth - 36));
+  const initialBarWidth = Math.min(350, Math.max(290, screenWidth - 36));
   const [barWidth, setBarWidth] = useState(initialBarWidth);
   const barWidthRef = useRef(initialBarWidth);
   const barPageXRef = useRef((screenWidth - initialBarWidth) / 2);

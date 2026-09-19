@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -26,6 +26,7 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 import { CreateBurstModal } from './src/components/CreateBurstModal';
 import { ZaguanUnifiedAuthModal } from './src/components/ZaguanUnifiedAuthModal';
 import { SmartEventModal } from './src/components/SmartEventModal';
+import { JoinPrivatePlanModal } from './src/components/JoinPrivatePlanModal';
 import { DUCK_AVATARS } from './src/constants/avatars';
 import { DuckAvatarImage } from './src/components/DuckAvatarImage';
 import { CAMPUSES } from './src/constants/campuses';
@@ -35,7 +36,7 @@ import { resolveSmartEventLink } from './src/services/smartLinkService';
 import { saveLocalCreatedPlan, joinPlanByInvitationCode, toggleAttendZaguanSync, isPlanFromPatio, isPostAttendedSync } from './src/services/localPlansService';
 import { toggleAttendPlan } from './src/services/postsService';
 
-type MainTab = 'feed' | 'plans' | 'my_plans' | 'passport' | 'profile';
+type MainTab = 'feed' | 'my_plans' | 'passport' | 'profile';
 
 function MainApp() {
   const [currentTab, setCurrentTab] = useState<MainTab>('feed');
@@ -91,22 +92,21 @@ function MainApp() {
   const [smartEventMode, setSmartEventMode] = useState<'private' | 'public'>('public');
   const [showSmartEventModal, setShowSmartEventModal] = useState(false);
   const [pendingPlanToJoin, setPendingPlanToJoin] = useState<PlannedEvent | null>(null);
+  const [showJoinModal, setShowJoinModal] = useState(false);
 
-  // Mensaje para descargar la app móvil (cerrable por el usuario)
-  const [showAppBanner, setShowAppBanner] = useState(true);
+  // Referencias para evitar ejecuciones duplicadas de enlaces o reaperturas del modal
+  const processedUrlsRef = useRef<Set<string>>(new Set());
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const isUserLoggedInRef = useRef(isUserLoggedIn);
+  isUserLoggedInRef.current = isUserLoggedIn;
 
-  useEffect(() => {
-    AsyncStorage.getItem('@patio_dismiss_app_banner')
-      .then((val) => {
-        if (val === 'true') setShowAppBanner(false);
-      })
-      .catch(() => { });
-  }, []);
-
-  const handleDismissAppBanner = () => {
-    setShowAppBanner(false);
-    AsyncStorage.setItem('@patio_dismiss_app_banner', 'true').catch(() => { });
-  };
+  // Estadísticas para el Pasaporte UGR en el menú lateral
+  const unlockedStampsCount = useMemo(() => {
+    if (!profile?.stamps) return isVerified ? 1 : 0;
+    return profile.stamps.filter((s) => !s.isLocked).length;
+  }, [profile?.stamps, isVerified]);
+  const totalStamps = 9;
 
   const handleOpenAppDownload = () => {
     const downloadUrl = 'https://zaguanpatio.com/download';
@@ -150,6 +150,8 @@ function MainApp() {
 
     const handleIncomingUrl = async (rawUrl: string) => {
       if (!rawUrl || !isMounted) return;
+      if (processedUrlsRef.current.has(rawUrl)) return;
+
       try {
         let queryString = '';
         if (rawUrl.includes('?')) {
@@ -197,45 +199,49 @@ function MainApp() {
           }
         }
 
-        if (code || planId || title) {
-          // Si el usuario ya está conectado y es un código privado, unirse directamente
-          if (code && isUserLoggedIn) {
-            const joinRes = await joinPlanByInvitationCode(code, profile || undefined, { saveLocally: true });
-            if (joinRes.success && joinRes.plan) {
-              setSmartEvent(joinRes.plan);
-              setSmartEventMode('private');
-              setShowSmartEventModal(true);
-              if (Platform.OS === 'web' && typeof window !== 'undefined' && window.history?.replaceState) {
-                window.history.replaceState({}, document.title, window.location.pathname);
-              }
-              return;
-            }
-          }
+        const planKey = (code || planId || title || '').trim();
+        if (!planKey) return;
 
-          // Resolver el plan (sea público para verlo sin contraseña, o privado para invitar)
-          const resolved = await resolveSmartEventLink({
-            code,
-            planId,
-            title,
-            when,
-            where,
-            category,
-            host,
-            avatarId,
-            faculty,
-            desc,
-            url: externalUrl,
-          });
+        // Evitar procesar el mismo enlace repetidas veces
+        if (processedUrlsRef.current.has(planKey)) return;
+        processedUrlsRef.current.add(rawUrl);
+        processedUrlsRef.current.add(planKey);
 
-          if (resolved && isMounted) {
-            setSmartEvent(resolved.plan);
-            setSmartEventMode(resolved.type);
+        // Limpiar completamente la URL en Web para que no se re-dispare en recargas
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && window.history?.replaceState) {
+          window.history.replaceState({}, document.title, '/');
+        }
+
+        // Si el usuario ya está conectado y es un código privado, unirse directamente
+        if (code && isUserLoggedInRef.current) {
+          const joinRes = await joinPlanByInvitationCode(code, profileRef.current || undefined, { saveLocally: true });
+          if (joinRes.success && joinRes.plan) {
+            setSmartEvent(joinRes.plan);
+            setSmartEventMode('private');
             setShowSmartEventModal(true);
-
-            if (Platform.OS === 'web' && typeof window !== 'undefined' && window.history?.replaceState) {
-              window.history.replaceState({}, document.title, window.location.pathname);
-            }
+            return;
           }
+        }
+
+        // Resolver el plan (sea público para verlo sin contraseña, o privado para invitar)
+        const resolved = await resolveSmartEventLink({
+          code,
+          planId,
+          title,
+          when,
+          where,
+          category,
+          host,
+          avatarId,
+          faculty,
+          desc,
+          url: externalUrl,
+        });
+
+        if (resolved && isMounted) {
+          setSmartEvent(resolved.plan);
+          setSmartEventMode(resolved.type);
+          setShowSmartEventModal(true);
         }
       } catch (err) {
         console.warn('Error processing incoming smart link:', err);
@@ -263,7 +269,7 @@ function MainApp() {
       isMounted = false;
       subscription.remove();
     };
-  }, [isUserLoggedIn, profile]);
+  }, []);
 
   // Contenido de navegación expandido (Compartido para Desktop en Hover y Móvil en Drawer)
   const renderExpandedNavContent = (onSelectNav?: () => void) => (
@@ -377,29 +383,7 @@ function MainApp() {
           )}
         </View>
 
-        {/* 2. Explorar */}
-        <TouchableOpacity
-          style={[styles.webNavItem, currentTab === 'plans' && styles.webNavItemActive]}
-          onPress={() => {
-            setCurrentTab('plans');
-            if (onSelectNav) onSelectNav();
-          }}
-          activeOpacity={0.7}
-        >
-          <View style={styles.webNavIconWrap}>
-            <Ionicons
-              name={currentTab === 'plans' ? 'search' : 'search-outline'}
-              size={24}
-              color={currentTab === 'plans' ? THEME.colors.primary : '#64748B'}
-            />
-          </View>
-          <Text style={[styles.webNavLabel, currentTab === 'plans' && styles.webNavLabelActive]}>
-            Explorar
-          </Text>
-          {currentTab === 'plans' && <View style={styles.webActiveIndicator} />}
-        </TouchableOpacity>
-
-        {/* 3. Mis Planes */}
+        {/* 2. Mis Planes */}
         <TouchableOpacity
           style={[styles.webNavItem, currentTab === 'my_plans' && styles.webNavItemActive]}
           onPress={() => {
@@ -423,7 +407,7 @@ function MainApp() {
           {currentTab === 'my_plans' && <View style={styles.webActiveIndicator} />}
         </TouchableOpacity>
 
-        {/* 4. Pasaporte */}
+        {/* 3. Pasaporte */}
         <TouchableOpacity
           style={[styles.webNavItem, currentTab === 'passport' && styles.webNavItemActive]}
           onPress={() => {
@@ -435,7 +419,7 @@ function MainApp() {
           <View style={styles.webNavIconWrap}>
             <Ionicons
               name={currentTab === 'passport' ? 'ribbon' : 'ribbon-outline'}
-              size={24}
+              size={23}
               color={currentTab === 'passport' ? THEME.colors.primary : '#64748B'}
             />
           </View>
@@ -443,47 +427,66 @@ function MainApp() {
             <Text style={[styles.webNavLabel, currentTab === 'passport' && styles.webNavLabelActive]}>
               Pasaporte
             </Text>
+            {unlockedStampsCount > 0 && (
+              <View style={styles.webPrivateBadge}>
+                <Text style={styles.webPrivateBadgeText}>{unlockedStampsCount}/9 sellos</Text>
+              </View>
+            )}
           </View>
           {currentTab === 'passport' && <View style={styles.webActiveIndicator} />}
         </TouchableOpacity>
+
+        {/* 4. Unirse a un Plan Privado con Código */}
+        <TouchableOpacity
+          style={styles.webNavItem}
+          onPress={() => {
+            if (onSelectNav) onSelectNav();
+            setShowJoinModal(true);
+          }}
+          activeOpacity={0.7}
+        >
+          <View style={styles.webNavIconWrap}>
+            <Ionicons
+              name="key-outline"
+              size={21}
+              color="#64748B"
+            />
+          </View>
+          <View style={styles.webNavLabelRow}>
+            <Text style={styles.webNavLabel}>
+              Unirse con contraseña
+            </Text>
+            <View style={styles.webPrivateBadge}>
+              <Text style={styles.webPrivateBadgeText}>Amigos</Text>
+            </View>
+          </View>
+        </TouchableOpacity>
       </ScrollView>
 
-      {/* Mensaje para descargar la app móvil en el hueco libre (cerrable) */}
-      {showAppBanner && (
-        <View style={styles.appPromoCard}>
-          <TouchableOpacity
-            style={styles.appPromoCloseBtn}
-            onPress={handleDismissAppBanner}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            activeOpacity={0.7}
-            accessibilityLabel="Cerrar aviso de descarga"
-          >
-            <Ionicons name="close" size={14} color="#94A3B8" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.appPromoContent}
-            onPress={handleOpenAppDownload}
-            activeOpacity={0.85}
-          >
-            <View style={styles.appPromoHeader}>
-              <View style={styles.appPromoIconWrap}>
-                <Ionicons name="phone-portrait-outline" size={16} color={THEME.colors.primary} />
-              </View>
-              <Text style={styles.appPromoTitle}>Lleva Patio contigo</Text>
-            </View>
+      {/* Banner Descarga App Móvil (Permanente en Web) */}
+      <TouchableOpacity
+        style={styles.appPromoCard}
+        onPress={handleOpenAppDownload}
+        activeOpacity={0.85}
+      >
+        <View style={styles.appPromoHeader}>
+          <View style={styles.appPromoIconWrap}>
+            <Ionicons name="logo-apple" size={15} color={THEME.colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.appPromoTitle}>Lleva Patio contigo</Text>
             <Text style={styles.appPromoSubtitle}>
-              Descarga la app en iOS para recibir avisos de quedadas.
+              Instala la app en iOS para disfrutar de una experiencia más fluida e inmersiva.
             </Text>
-            <View style={styles.appPromoBadgeRow}>
-              <View style={styles.appPromoBadge}>
-                <Ionicons name="logo-apple" size={11} color="#0F172A" />
-                <Text style={styles.appPromoBadgeText}>Disponible en App Store</Text>
-              </View>
-            </View>
-          </TouchableOpacity>
+          </View>
         </View>
-      )}
+        <View style={styles.appPromoBadgeRow}>
+          <View style={styles.appPromoBadge}>
+            <Ionicons name="arrow-down-circle-outline" size={12} color="#0F172A" />
+            <Text style={styles.appPromoBadgeText}>Disponible en App Store</Text>
+          </View>
+        </View>
+      </TouchableOpacity>
 
       {/* Botón Publicar */}
       <View style={styles.webPostBtnWrap}>
@@ -521,11 +524,18 @@ function MainApp() {
             style={{ marginRight: 10 }}
           />
           <View style={styles.webProfileInfo}>
-            <Text style={[styles.webProfileAlias, currentTab === 'profile' && { color: THEME.colors.primary }]} numberOfLines={1}>
-              {isVerified ? `@${profile?.alias || 'pato'}` : 'Modo Invitado'}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Text style={[styles.webProfileAlias, currentTab === 'profile' && { color: THEME.colors.primary }]} numberOfLines={1}>
+                {isVerified ? `@${profile?.alias || 'pato'}` : 'Modo Invitado'}
+              </Text>
+              {isVerified && (
+                <Ionicons name="checkmark-circle" size={12} color={THEME.colors.primary} />
+              )}
+            </View>
             <Text style={styles.webProfileRole} numberOfLines={1}>
-              {isVerified ? 'Mi Perfil • Verificado' : 'Solo lectura • Mi Pato'}
+              {isVerified
+                ? (profile?.faculty || 'Mi Perfil • Verificado')
+                : 'Solo lectura • Mi Pato'}
             </Text>
           </View>
         </TouchableOpacity>
@@ -596,18 +606,6 @@ function MainApp() {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.compactRailIconBtn, currentTab === 'plans' && styles.compactRailIconBtnActive]}
-          onPress={() => setCurrentTab('plans')}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name={currentTab === 'plans' ? 'search' : 'search-outline'}
-            size={24}
-            color={currentTab === 'plans' ? THEME.colors.primary : '#64748B'}
-          />
-        </TouchableOpacity>
-
-        <TouchableOpacity
           style={[styles.compactRailIconBtn, currentTab === 'my_plans' && styles.compactRailIconBtnActive]}
           onPress={() => setCurrentTab('my_plans')}
           activeOpacity={0.7}
@@ -628,6 +626,19 @@ function MainApp() {
             name={currentTab === 'passport' ? 'ribbon' : 'ribbon-outline'}
             size={24}
             color={currentTab === 'passport' ? THEME.colors.primary : '#64748B'}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.compactRailIconBtn, showJoinModal && styles.compactRailIconBtnActive]}
+          onPress={() => setShowJoinModal(true)}
+          activeOpacity={0.7}
+          accessibilityLabel="Unirse con contraseña"
+        >
+          <Ionicons
+            name="key-outline"
+            size={22}
+            color={showJoinModal ? THEME.colors.primary : '#64748B'}
           />
         </TouchableOpacity>
       </View>
@@ -833,25 +844,19 @@ function MainApp() {
               selectedCampusFilter={selectedFeedCampus}
               onSelectCampusFilter={setSelectedFeedCampus}
               onNavigateToPassport={() => setCurrentTab('passport')}
-              onNavigateToPlans={() => setCurrentTab('plans')}
-            />
-          )}
-          {currentTab === 'plans' && (
-            <PlansAndChatsScreen
-              initialMode="attending"
-              onNavigateToPlans={() => setCurrentTab('plans')}
+              onNavigateToPlans={() => setCurrentTab('feed')}
             />
           )}
           {currentTab === 'my_plans' && (
             <PlansAndChatsScreen
               initialMode="my_plans"
-              onNavigateToPlans={() => setCurrentTab('plans')}
+              onNavigateToPlans={() => setCurrentTab('feed')}
             />
           )}
           {currentTab === 'passport' && (
             <PlansAndChatsScreen
               initialMode="passport"
-              onNavigateToPlans={() => setCurrentTab('plans')}
+              onNavigateToPlans={() => setCurrentTab('feed')}
             />
           )}
           {currentTab === 'profile' && <ProfileScreen />}
@@ -926,6 +931,22 @@ function MainApp() {
         }}
       />
 
+      {/* Modal para Unirse a Planes Privados con Código */}
+      <JoinPrivatePlanModal
+        visible={showJoinModal}
+        onClose={() => setShowJoinModal(false)}
+        onSuccess={(joinedPlan) => {
+          setShowJoinModal(false);
+          setCurrentTab('my_plans');
+        }}
+        onRequestAuth={(pendingPlan) => {
+          setShowJoinModal(false);
+          if (pendingPlan) setPendingPlanToJoin(pendingPlan);
+          setAuthModalMode('register');
+          setShowAuthModal(true);
+        }}
+      />
+
       {/* ================= MOBILE BOTTOM NAVIGATION (Solo en app móvil nativa, en Web se usa el menú lateral) ================= */}
       {!isWeb && isMobile && (
         Platform.OS === 'ios' ? (
@@ -950,20 +971,7 @@ function MainApp() {
                 />
               </TouchableOpacity>
 
-              {/* Tab 2: Explorar (Lupa) */}
-              <TouchableOpacity
-                style={styles.tabItem}
-                onPress={() => setCurrentTab('plans')}
-                activeOpacity={0.7}
-              >
-                <Ionicons
-                  name={currentTab === 'plans' ? 'search' : 'search-outline'}
-                  size={24}
-                  color={currentTab === 'plans' ? THEME.colors.primary : THEME.colors.textMuted}
-                />
-              </TouchableOpacity>
-
-              {/* Tab 3: Mis Planes */}
+              {/* Tab 2: Mis Planes */}
               <TouchableOpacity
                 style={styles.tabItem}
                 onPress={() => setCurrentTab('my_plans')}
@@ -976,7 +984,7 @@ function MainApp() {
                 />
               </TouchableOpacity>
 
-              {/* Tab 4: Pasaporte */}
+              {/* Tab 3: Pasaporte */}
               <TouchableOpacity
                 style={styles.tabItem}
                 onPress={() => setCurrentTab('passport')}
@@ -989,7 +997,7 @@ function MainApp() {
                 />
               </TouchableOpacity>
 
-              {/* Tab 5: Mi Pato (Perfil) */}
+              {/* Tab 4: Mi Perfil */}
               <TouchableOpacity
                 style={styles.tabItem}
                 onPress={() => setCurrentTab('profile')}
@@ -1546,39 +1554,89 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: THEME.colors.primary,
   },
-  /* Banner Descarga App Móvil (en el hueco libre de la barra lateral) */
+  webPrivateBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 0.8,
+    borderColor: '#E2E8F0',
+  },
+  webPrivateBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  /* Widget Pasaporte & Sellos en el menú lateral */
+  passportWidgetCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 10,
+    marginTop: 10,
+    marginBottom: 4,
+    cursor: 'pointer' as any,
+  },
+  passportWidgetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  passportAvatarWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  passportTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  passportTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  passportSubtitle: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 1,
+  },
+  passportProgressTrack: {
+    height: 4,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 2,
+    marginTop: 8,
+    overflow: 'hidden',
+  },
+  passportProgressBar: {
+    height: '100%',
+    backgroundColor: THEME.colors.primary,
+    borderRadius: 2,
+  },
+  /* Banner Descarga App Móvil (Permanente en Web) */
   appPromoCard: {
     position: 'relative',
     backgroundColor: '#F8FAFC',
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    padding: 12,
+    padding: 11,
     marginTop: 8,
     marginBottom: 6,
-  },
-  appPromoCloseBtn: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#EDF2F7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 10,
-    cursor: 'pointer' as any,
-  },
-  appPromoContent: {
-    paddingRight: 14,
     cursor: 'pointer' as any,
   },
   appPromoHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 8,
-    marginBottom: 4,
+    marginBottom: 8,
   },
   appPromoIconWrap: {
     width: 26,
@@ -1594,10 +1652,10 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   appPromoSubtitle: {
-    fontSize: 11,
+    fontSize: 10.5,
     color: '#64748B',
-    lineHeight: 15,
-    marginBottom: 8,
+    lineHeight: 14,
+    marginTop: 2,
   },
   appPromoBadgeRow: {
     flexDirection: 'row',
@@ -1607,13 +1665,13 @@ const styles = StyleSheet.create({
   appPromoBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
   },
   appPromoBadgeText: {
     fontSize: 10,
@@ -1729,6 +1787,25 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#DC2626',
+  },
+  webLegalLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  webLegalLinkText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  webLegalLinkDot: {
+    fontSize: 10,
+    color: '#CBD5E1',
   },
 
   /* Mobile Bottom Navigation Styles */

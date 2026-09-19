@@ -47,7 +47,7 @@ const getCategoryDisplay = (rawCategory: string): { icon: keyof typeof Ionicons.
     .trim();
 
   const lower = clean.toLowerCase();
-  let icon: keyof typeof Ionicons.glyphMap = 'sparkles-outline';
+  let icon: keyof typeof Ionicons.glyphMap = 'compass-outline';
 
   if (lower.includes('viaje') || lower.includes('coche') || lower.includes('blabla') || lower.includes('ruta')) {
     icon = 'car-outline';
@@ -106,7 +106,7 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: cardTheme.bg, borderColor: cardTheme.border }]}>
+    <View style={styles.card}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.authorGroup}>
@@ -234,12 +234,12 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
               activeOpacity={0.7}
             >
               <Ionicons
-                name={isAttending ? "checkmark-circle" : "add-circle-outline"}
+                name={isAttending ? 'checkmark-circle' : 'add-circle-outline'}
                 size={14}
-                color={isAttending ? '#166534' : '#0F172A'}
+                color={isAttending ? '#FFFFFF' : '#0F172A'}
               />
               <Text style={[styles.actionAttendText, isAttending && styles.actionAttendTextActive]}>
-                {isAttending ? '✓ Apuntado' : '+ Me apunto'}
+                {isAttending ? 'Apuntado' : 'Me apunto'}
               </Text>
             </TouchableOpacity>
           )}
@@ -335,19 +335,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 16,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginBottom: 14,
+    marginBottom: 12,
     ...THEME.shadows.subtle,
     ...Platform.select({
       ios: {
-        borderRadius: 22,
-        borderWidth: 0.8,
-        borderColor: 'rgba(226, 232, 240, 0.85)',
+        borderRadius: 18,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(226, 232, 240, 0.9)',
         shadowColor: '#0F172A',
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.05,
-        shadowRadius: 16,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.04,
+        shadowRadius: 12,
       },
     }),
   },
@@ -512,14 +512,14 @@ const styles = StyleSheet.create({
     }),
   },
   actionAttendBtnActive: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#0F172A',
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: '#0F172A',
     ...Platform.select({
       ios: {
-        backgroundColor: '#DCFCE7',
-        borderWidth: 0.8,
-        borderColor: '#86EFAC',
+        backgroundColor: '#0F172A',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: '#0F172A',
       },
     }),
   },
@@ -529,8 +529,8 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   actionAttendTextActive: {
-    color: '#166534',
-    fontWeight: '800',
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   actionCommentBtn: {
     flexDirection: 'row',
@@ -607,11 +607,12 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   planTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 16.5,
+    fontWeight: '700',
     color: '#0F172A',
     marginBottom: 8,
     lineHeight: 22,
+    letterSpacing: -0.35,
   },
   planMetaRow: {
     flexDirection: 'row',

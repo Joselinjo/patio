@@ -13,13 +13,13 @@ export const INITIAL_PLAN_COMMENTS: Record<string, PostComment[]> = {};
 
 /**
  * Planes de ejemplo en Patio que cubren todos los escenarios reales del campus:
- * 1. 🚗 BlaBlaCar + WhatsApp (Viaje compartido)
- * 2. 🎾 Playtomic + WhatsApp (Pádel / Deporte)
- * 3. 📍 Google Maps + Instagram («Café» / Quedada local)
- * 4. 🎟️ Fourvenues + Instagram (Fiesta / Noche universitaria)
- * 5. 🏃 Strava (Rodaje suave por el Río Genil con ruta GPS)
- * 6. 🎭 Cultura (Ciclo de Cine Clásico Madrigal)
- * 7. 🏃‍♀️ Deporte al aire libre (Running por el Genil)
+ * 1. BlaBlaCar + WhatsApp (Viaje compartido)
+ * 2. Playtomic + WhatsApp (Pádel / Deporte)
+ * 3. Google Maps + Instagram («Café» / Quedada local)
+ * 4. Fourvenues + Instagram (Fiesta / Noche universitaria)
+ * 5. Strava (Rodaje suave por el Río Genil con ruta GPS)
+ * 6. Cultura (Ciclo de Cine Clásico Madrigal)
+ * 7. Deporte al aire libre (Running por el Genil)
  */
 export const INITIAL_PATIO_PLANS: BurstPost[] = [
   {

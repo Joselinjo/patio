@@ -43,7 +43,7 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                   <View style={styles.fomoBadge}>
                     <Ionicons name="people" size={12} color="#FFFFFF" />
                     <Text style={styles.fomoBadgeText}>
-                      {event.attendingCampusDucks} asistentes confirmados
+                      {(event.attendeesCount ?? event.attendingCampusDucks) || 0} asistentes confirmados
                     </Text>
                   </View>
                   {friendsCount > 0 && (
@@ -104,7 +104,7 @@ export const EventAttendeesModal: React.FC<EventAttendeesModalProps> = ({
                           )}
                         </View>
                         <Text style={styles.attendeeFaculty} numberOfLines={1}>
-                          {attendee.userRole === 'external' ? '✨ Comunidad' : '🎓 Estudiante'} • {attendee.joinedAt || 'Apuntado'}
+                          {attendee.userRole === 'external' ? 'Comunidad' : 'Estudiante'} • {attendee.joinedAt || 'Apuntado'}
                         </Text>
                       </View>
                     </View>

@@ -243,6 +243,7 @@ export async function fetchAllZaguanEvents(
         location: data.locationName || data.location || 'Granada',
         venueName: data.locationName || 'Granada',
         price: data.isFree ? 'Gratis' : (data.price ? `${data.price}` : 'Consultar'),
+        attendeesCount: attendeeCount,
         attendingCampusDucks: attendeeCount,
         myCampus: userCampus,
         isConfirmedByMe: isConfirmed,
@@ -324,6 +325,7 @@ export function subscribeToMyPlannedEvents(
           location: data.locationName || 'Ciudad',
           venueName: data.locationName || 'Lugar por confirmar',
           price: data.isFree ? 'Gratis' : (data.price ? `${data.price}` : 'Consultar'),
+          attendeesCount: Math.max(1, data.attendeeCount || (data.attendeeIds?.length ?? 1)),
           attendingCampusDucks: Math.max(1, data.attendeeCount || (data.attendeeIds?.length ?? 1)),
           myCampus: userCampus,
           isConfirmedByMe: true,
@@ -348,34 +350,33 @@ export function subscribeToMyPlannedEvents(
 }
 
 /**
- * Obtiene la URL web externa asociada a un evento, con respaldo al portal de Zaguán
+ * Obtiene la URL web externa asociada a un evento (entradas oficiales, info universitaria, etc.).
+ * Si no existe una URL real válida o si contiene zaguan.es, retorna null.
+ * (zaguan.es NO EXISTE, por lo que nunca se usa como fallback).
  */
 export function getEventWebUrl(event?: { url?: string; sourceUrl?: string; zaguanId?: string } | null): string | null {
-  if (!event) return 'https://zaguan.es';
+  if (!event) return null;
 
-  const isMockZaguan = (url?: string) => Boolean(url && url.includes('zaguan.es/eventos/'));
+  const isInvalidUrl = (url?: string | null) => {
+    if (!url || typeof url !== 'string') return true;
+    const trimmed = url.trim().toLowerCase();
+    return (
+      trimmed === '' ||
+      trimmed === '#' ||
+      trimmed.startsWith('javascript:') ||
+      trimmed.includes('zaguan.es') // zaguan.es NO EXISTE
+    );
+  };
 
-  let candidate = event.url;
-  // Si candidate es un slug mock de zaguan.es que puede dar 404, priorizar sourceUrl externa real
-  if (!candidate || isMockZaguan(candidate)) {
-    if (event.sourceUrl && !isMockZaguan(event.sourceUrl)) {
-      candidate = event.sourceUrl;
-    } else {
-      candidate = 'https://zaguan.es';
-    }
+  if (event.url && !isInvalidUrl(event.url)) {
+    return event.url.trim();
   }
 
-  if (candidate && typeof candidate === 'string') {
-    const trimmed = candidate.trim();
-    if (
-      trimmed !== '' &&
-      trimmed !== '#' &&
-      !trimmed.startsWith('javascript:')
-    ) {
-      return trimmed;
-    }
+  if (event.sourceUrl && !isInvalidUrl(event.sourceUrl)) {
+    return event.sourceUrl.trim();
   }
-  return 'https://zaguan.es';
+
+  return null;
 }
 
 /**
@@ -415,6 +416,7 @@ export async function fetchZaguanEventById(eventId: string): Promise<PlannedEven
       time,
       location: data.locationName || data.location || 'Granada',
       venueName: data.locationName || 'Granada',
+      attendeesCount: Math.max(1, data.attendeeCount || (data.attendeeIds?.length ?? 1)),
       attendingCampusDucks: Math.max(1, data.attendeeCount || (data.attendeeIds?.length ?? 1)),
       myCampus: data.campusId || 'fuentenueva',
       isConfirmedByMe: false,

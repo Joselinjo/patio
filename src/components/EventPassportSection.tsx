@@ -142,7 +142,7 @@ export const EventPassportSection: React.FC<EventPassportSectionProps> = ({ badg
                   {isLocked && badge.unlockRequirement ? (
                     <View style={styles.unlockGuideCard}>
                       <View style={styles.unlockGuideIcon}>
-                        <Ionicons name="sparkles" size={14} color="#D97706" />
+                        <Ionicons name="ribbon-outline" size={14} color="#D97706" />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.unlockGuideTitle}>CÓMO CONSEGUIR ESTE SELLO</Text>

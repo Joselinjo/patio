@@ -57,6 +57,8 @@ const CATEGORIES = [
   { id: 'otros', label: 'Otros', icon: 'ellipsis-horizontal-circle-outline' as const, theme: 'slate' as BurstBgTheme },
 ];
 
+
+
 const THEME_STYLES: Record<BurstBgTheme, { bg: string; border: string; accent: string; text: string; lightBg: string }> = {
   amber: { bg: '#FFFBEB', border: '#FDE68A', accent: '#D97706', text: '#78350F', lightBg: '#FEF3C7' },
   crimson: { bg: '#FFF1F2', border: '#FECDD3', accent: '#E11D48', text: '#881337', lightBg: '#FFE4E6' },
@@ -437,10 +439,10 @@ export const CreateBurstModal: React.FC<CreateBurstModalProps> = ({
   }, [visible, initialCampusId, todayMidnight]);
 
   const [showCampusPicker, setShowCampusPicker] = useState(false);
-
   const [isPublishing, setIsPublishing] = useState(false);
 
-  const theme: BurstBgTheme = CAMPUS_THEMES[selectedCampus] || 'amber';
+  const matchedCategoryTheme = CATEGORIES.find((c) => c.label === category)?.theme;
+  const theme: BurstBgTheme = matchedCategoryTheme || CAMPUS_THEMES[selectedCampus] || 'amber';
   const myAvatar = DUCK_AVATARS.find((a) => a.id === profile?.avatarId) || DUCK_AVATARS[0];
   const currentCampus =
     selectedCampus === 'all'
@@ -641,6 +643,7 @@ export const CreateBurstModal: React.FC<CreateBurstModalProps> = ({
         venueName: finalLocation,
         location: finalLocation,
         price: 'A escote',
+        attendeesCount: 1,
         attendingCampusDucks: 1,
         myCampus: selectedCampus,
         isConfirmedByMe: true,
@@ -786,10 +789,7 @@ export const CreateBurstModal: React.FC<CreateBurstModalProps> = ({
                 {isPublishing ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <View style={styles.publishBtnRow}>
-                    <Ionicons name="sparkles" size={13} color="#FFFFFF" />
-                    <Text style={styles.publishText}>Publicar</Text>
-                  </View>
+                  <Text style={styles.publishText}>Publicar</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -910,6 +910,8 @@ export const CreateBurstModal: React.FC<CreateBurstModalProps> = ({
                   </Text>
                 </View>
               )}
+
+
 
               {/* Selector de Categorías (Píldoras divertidas) */}
               <View style={styles.categorySection}>
@@ -1483,6 +1485,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#334155',
   },
+
   categorySection: {
     marginBottom: 12,
   },

@@ -123,7 +123,7 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
 
   // Estado local optimista para que el contador no se rompa
   const [localConfirmed, setLocalConfirmed] = React.useState(Boolean(event.isConfirmedByMe));
-  const [localCount, setLocalCount] = React.useState(event.attendingCampusDucks || 0);
+  const [localCount, setLocalCount] = React.useState(event.attendeesCount ?? event.attendingCampusDucks ?? 0);
 
   // Sincronizar si el padre cambia el evento (ej. tras fetchAllZaguanEvents)
   React.useEffect(() => {
@@ -131,8 +131,8 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
   }, [event.isConfirmedByMe]);
 
   React.useEffect(() => {
-    setLocalCount(event.attendingCampusDucks || 0);
-  }, [event.attendingCampusDucks]);
+    setLocalCount(event.attendeesCount ?? event.attendingCampusDucks ?? 0);
+  }, [event.attendeesCount, event.attendingCampusDucks]);
 
   const isToday = event.dateFormatted === 'Hoy' || event.dateFormatted.toLowerCase().includes('hoy');
   const isTomorrow = event.dateFormatted === 'Mañana' || event.dateFormatted.toLowerCase().includes('mañana');
@@ -177,7 +177,7 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
   };
 
   return (
-    <View style={[styles.eventCard, isToday && styles.eventCardToday, isTomorrow && styles.eventCardTomorrow]}>
+    <View style={styles.eventCard}>
       <View style={[styles.eventCardInner, isNarrow && styles.eventCardInnerNarrow]}>
         {/* En móvil / web móvil: Foto horizontal arriba sin recortar ni aplastar */}
         {Boolean(event.imageUrl) && isNarrow && (
@@ -256,11 +256,11 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
             >
               <Ionicons
                 name={localConfirmed && isLoggedIn ? 'checkmark-circle' : 'add-circle-outline'}
-                size={14}
-                color={localConfirmed && isLoggedIn ? '#166534' : '#0F172A'}
+                size={15}
+                color={localConfirmed && isLoggedIn ? '#FFFFFF' : '#0F172A'}
               />
               <Text style={[styles.actionAttendText, localConfirmed && isLoggedIn && styles.actionAttendTextActive]}>
-                {localConfirmed && isLoggedIn ? '✓ Apuntado' : '+ Me apunto'}
+                {localConfirmed && isLoggedIn ? 'Apuntado' : 'Me apunto'}
               </Text>
             </TouchableOpacity>
 
@@ -322,44 +322,32 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
 const styles = StyleSheet.create({
   eventCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: THEME.radius.xl,
+    borderRadius: 16,
     padding: 0,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#E2E8F0',
     overflow: 'hidden',
-    marginBottom: 16,
+    marginBottom: 12,
     ...THEME.shadows.subtle,
     ...Platform.select({
       ios: {
-        borderRadius: 22,
-        borderWidth: 0.8,
-        borderColor: 'rgba(226, 232, 240, 0.85)',
+        borderRadius: 18,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(226, 232, 240, 0.9)',
         shadowColor: '#0F172A',
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.05,
-        shadowRadius: 16,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.04,
+        shadowRadius: 12,
       },
     }),
   },
   eventCardToday: {
-    borderColor: '#FECDD3',
-    backgroundColor: '#FFF5F5',
-    ...Platform.select({
-      ios: {
-        borderColor: 'rgba(244, 63, 94, 0.35)',
-        backgroundColor: '#FFFFFF',
-      },
-    }),
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
   },
   eventCardTomorrow: {
-    borderColor: '#FDE68A',
-    backgroundColor: '#FFFDF0',
-    ...Platform.select({
-      ios: {
-        borderColor: 'rgba(245, 158, 11, 0.3)',
-        backgroundColor: '#FFFFFF',
-      },
-    }),
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
   },
   eventCardInner: {
     flexDirection: 'row',
@@ -640,14 +628,14 @@ const styles = StyleSheet.create({
     }),
   },
   actionAttendBtnActive: {
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#0F172A',
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: '#0F172A',
     ...Platform.select({
       ios: {
-        backgroundColor: '#DCFCE7',
-        borderWidth: 0.8,
-        borderColor: '#86EFAC',
+        backgroundColor: '#0F172A',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: '#0F172A',
       },
     }),
   },
@@ -657,8 +645,8 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
   actionAttendTextActive: {
-    color: '#166534',
-    fontWeight: '800',
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   actionBtnDisabled: {
     backgroundColor: '#F1F5F9',
