@@ -78,6 +78,23 @@ const getCategoryDisplay = (rawCategory: string): { icon: keyof typeof Ionicons.
   return { icon, label: clean || rawCategory };
 };
 
+const getTicketDateParts = (dateTime?: string): { dayLabel: string; timeLabel: string } => {
+  if (!dateTime) return { dayLabel: '', timeLabel: '' };
+  const tokens = dateTime
+    .split('•')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (tokens.length >= 2) {
+    return {
+      dayLabel: tokens[0].toUpperCase(),
+      timeLabel: tokens.slice(1).join(' • '),
+    };
+  }
+
+  return { dayLabel: dateTime.toUpperCase(), timeLabel: '' };
+};
+
 export const BurstPostCard: React.FC<BurstPostCardProps> = ({
   post,
   onReact,
@@ -93,6 +110,11 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
   const cardTheme = (post.campusId && CAMPUS_CARD_THEMES[post.campusId]) || { bg: '#FFFFFF', border: '#E2E8F0' };
   const categoryInfo = post.planCategory ? getCategoryDisplay(post.planCategory) : null;
   const isAttending = Boolean(isLoggedIn && post.isAttendingByMe);
+  const campusEyebrow = post.campusId === 'all'
+    ? 'TODA GRANADA'
+    : (campus?.shortName || 'CAMPUS').toUpperCase();
+  const eyebrowText = `${(categoryInfo?.label || 'PLAN').toUpperCase()} • ${campusEyebrow}`;
+  const ticketDate = getTicketDateParts(post.planTime);
 
   const { width } = useWindowDimensions();
   const isMobile = Platform.OS !== 'web' || width < 768;
@@ -149,28 +171,7 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
         )}
       </View>
 
-      {/* Plan Category Badge + Campus logo (móvil) */}
-      {(categoryInfo || isMobile) ? (
-        <View style={styles.categoryRow}>
-          {categoryInfo && (
-            <View style={styles.planCategoryBadge}>
-              <Ionicons name={categoryInfo.icon} size={12} color="#475569" />
-              <Text style={styles.planCategoryBadgeText}>{categoryInfo.label.toUpperCase()}</Text>
-            </View>
-          )}
-          {isMobile && (
-            <View style={[styles.campusPill, post.campusId === 'all' && styles.campusPillAll]}>
-              {post.campusId === 'all' ? (
-                <Ionicons name="globe-outline" size={12} color="#92400E" />
-              ) : campus?.logo ? (
-                <Image source={campus.logo} style={styles.campusLogoMini} resizeMode="contain" />
-              ) : (
-                <Ionicons name="location-outline" size={12} color="#64748B" />
-              )}
-            </View>
-          )}
-        </View>
-      ) : null}
+      {Boolean(post.planTitle) && <Text style={styles.planEyebrow}>{eyebrowText}</Text>}
 
       {/* Plan Title */}
       {post.planTitle ? (
@@ -182,14 +183,16 @@ export const BurstPostCard: React.FC<BurstPostCardProps> = ({
         <View style={styles.planMetaRow}>
           {post.planLocation ? (
             <View style={styles.planMetaItem}>
-              <Ionicons name="location-sharp" size={13} color="#D97706" />
+              <Ionicons name="location-sharp" size={13} color="#64748B" />
               <Text style={styles.planMetaText} numberOfLines={2}>{post.planLocation}</Text>
             </View>
           ) : null}
           {post.planTime ? (
-            <View style={styles.planMetaItem}>
-              <Ionicons name="time" size={13} color="#64748B" />
-              <Text style={styles.planMetaText} numberOfLines={1}>{post.planTime}</Text>
+            <View style={styles.planTicketBlock}>
+              <Text style={styles.planTicketDay} numberOfLines={1}>{ticketDate.dayLabel}</Text>
+              {Boolean(ticketDate.timeLabel) && (
+                <Text style={styles.planTicketTime} numberOfLines={1}>{ticketDate.timeLabel}</Text>
+              )}
             </View>
           ) : null}
         </View>
@@ -582,11 +585,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#475569',
   },
-  categoryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
+  planEyebrow: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: '#64748B',
+    marginBottom: 6,
+    textTransform: 'uppercase',
   },
   planCategoryBadge: {
     flexDirection: 'row',
@@ -607,8 +612,8 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   planTitle: {
-    fontSize: 16.5,
-    fontWeight: '700',
+    fontSize: 18,
+    fontWeight: '800',
     color: '#0F172A',
     marginBottom: 8,
     lineHeight: 22,
@@ -616,9 +621,9 @@ const styles = StyleSheet.create({
   },
   planMetaRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
     marginBottom: 10,
     paddingBottom: 10,
     borderBottomWidth: 1,
@@ -628,14 +633,43 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    maxWidth: '100%',
+    maxWidth: '70%',
     flexShrink: 1,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
   planMetaText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
+    color: '#334155',
     flexShrink: 1,
+  },
+  planTicketBlock: {
+    minWidth: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  planTicketDay: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 0.6,
+  },
+  planTicketTime: {
+    marginTop: 1,
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
   },
   postMediaImage: {
     width: '100%',

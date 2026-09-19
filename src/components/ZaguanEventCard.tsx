@@ -106,6 +106,21 @@ export const getZaguanCategoryDisplay = (
   return { icon: 'ellipsis-horizontal-circle-outline', label: 'Otros' };
 };
 
+const getTicketDateParts = (dateLabel?: string, timeLabel?: string): { dayLabel: string; timeLabel: string } => {
+  const base = `${dateLabel || ''}${timeLabel ? ` • ${timeLabel}` : ''}`.trim();
+  if (!base) return { dayLabel: '', timeLabel: '' };
+  const tokens = base.split('•').map((item) => item.trim()).filter(Boolean);
+
+  if (tokens.length >= 2) {
+    return {
+      dayLabel: tokens[0].toUpperCase(),
+      timeLabel: tokens.slice(1).join(' • '),
+    };
+  }
+
+  return { dayLabel: base.toUpperCase(), timeLabel: '' };
+};
+
 export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
   event,
   onToggleAttend,
@@ -120,6 +135,9 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
   const dateTimeText = event.time && !event.dateFormatted.includes(event.time)
     ? `${event.dateFormatted} • ${event.time}`
     : event.dateFormatted;
+  const campus = CAMPUSES.find((c) => c.id === event.myCampus);
+  const eyebrowText = `${categoryInfo.label.toUpperCase()} • ${(campus?.shortName || 'ZAGUÁN').toUpperCase()}`;
+  const ticketDate = getTicketDateParts(event.dateFormatted, event.time);
 
   // Estado local optimista para que el contador no se rompa
   const [localConfirmed, setLocalConfirmed] = React.useState(Boolean(event.isConfirmedByMe));
@@ -136,6 +154,13 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
 
   const isToday = event.dateFormatted === 'Hoy' || event.dateFormatted.toLowerCase().includes('hoy');
   const isTomorrow = event.dateFormatted === 'Mañana' || event.dateFormatted.toLowerCase().includes('mañana');
+  const statusBadge = isToday
+    ? { label: 'HOY', icon: 'flame-outline' as const, accent: true }
+    : isTomorrow
+      ? { label: 'MAÑANA', icon: 'flash-outline' as const, accent: false }
+      : event.isPrivate
+        ? { label: 'Privado', icon: 'lock-closed-outline' as const, accent: false }
+        : null;
 
   const handleAttendPress = () => {
     if (!isLoggedIn) {
@@ -200,33 +225,18 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
           {/* Header con Categoría y Badges */}
           <View style={styles.eventCardHeader}>
             <View style={styles.categoryRow}>
-              {categoryInfo && (
-                <View style={styles.planCategoryBadge}>
-                  <Ionicons name={categoryInfo.icon} size={12} color="#475569" />
-                  <Text style={styles.planCategoryBadgeText}>{categoryInfo.label.toUpperCase()}</Text>
-                </View>
-              )}
-              {isToday && (
-                <View style={styles.highlightBadge}>
-                  <Ionicons name="flame-outline" size={11} color="#0F172A" />
-                  <Text style={styles.highlightBadgeText}>HOY</Text>
-                </View>
-              )}
-              {isTomorrow && (
-                <View style={styles.highlightBadge}>
-                  <Ionicons name="flash-outline" size={11} color="#0F172A" />
-                  <Text style={styles.highlightBadgeText}>MAÑANA</Text>
-                </View>
-              )}
-              {event.isPrivate && (
-                <View style={styles.highlightBadge}>
-                  <Ionicons name="lock-closed-outline" size={11} color="#0F172A" />
-                  <Text style={styles.highlightBadgeText}>Privado</Text>
+              {statusBadge && (
+                <View style={[styles.highlightBadge, statusBadge.accent && styles.highlightBadgeAccent]}>
+                  <Ionicons name={statusBadge.icon} size={11} color={statusBadge.accent ? '#8B1A2B' : '#334155'} />
+                  <Text style={[styles.highlightBadgeText, statusBadge.accent && styles.highlightBadgeTextAccent]}>
+                    {statusBadge.label}
+                  </Text>
                 </View>
               )}
             </View>
           </View>
 
+          <Text style={styles.eventEyebrow}>{eyebrowText}</Text>
           <Text style={styles.eventTitle}>{event.title}</Text>
 
           {/* Plan Meta (Ubicación y Fecha) - Misma disposición que en planes Patio */}
@@ -234,14 +244,16 @@ export const ZaguanEventCard: React.FC<ZaguanEventCardProps> = ({
             <View style={styles.planMetaRow}>
               {locationText ? (
                 <View style={styles.planMetaItem}>
-                  <Ionicons name="location-sharp" size={13} color="#D97706" />
+                  <Ionicons name="location-sharp" size={13} color="#64748B" />
                   <Text style={styles.planMetaText} numberOfLines={2}>{locationText}</Text>
                 </View>
               ) : null}
               {dateTimeText ? (
-                <View style={styles.planMetaItem}>
-                  <Ionicons name="time" size={13} color="#64748B" />
-                  <Text style={styles.planMetaText} numberOfLines={1}>{dateTimeText}</Text>
+                <View style={styles.planTicketBlock}>
+                  <Text style={styles.planTicketDay} numberOfLines={1}>{ticketDate.dayLabel}</Text>
+                  {Boolean(ticketDate.timeLabel) && (
+                    <Text style={styles.planTicketTime} numberOfLines={1}>{ticketDate.timeLabel}</Text>
+                  )}
                 </View>
               ) : null}
             </View>
@@ -431,14 +443,13 @@ const styles = StyleSheet.create({
   categoryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
+    justifyContent: 'flex-end',
   },
   highlightBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
     borderColor: '#E2E8F0',
     borderWidth: 1,
     paddingHorizontal: 8,
@@ -454,11 +465,18 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  highlightBadgeAccent: {
+    borderColor: '#FBCFE8',
+    backgroundColor: '#FFF1F2',
+  },
   highlightBadgeText: {
     fontSize: 10,
     fontWeight: '700',
     color: '#334155',
     letterSpacing: 0.3,
+  },
+  highlightBadgeTextAccent: {
+    color: '#8B1A2B',
   },
   fomoBadgeCard: {
     flexDirection: 'row',
@@ -483,12 +501,20 @@ const styles = StyleSheet.create({
     color: '#DC2626',
   },
   eventTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '800',
     color: '#0F172A',
-    letterSpacing: -0.3,
+    letterSpacing: -0.35,
     marginBottom: 10,
-    lineHeight: 22,
+    lineHeight: 24,
+  },
+  eventEyebrow: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: '#64748B',
+    textTransform: 'uppercase',
+    marginBottom: 6,
   },
   planCategoryBadge: {
     flexDirection: 'row',
@@ -517,9 +543,9 @@ const styles = StyleSheet.create({
   },
   planMetaRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
     marginBottom: 10,
     paddingBottom: 10,
     borderBottomWidth: 1,
@@ -529,14 +555,43 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    maxWidth: '100%',
+    maxWidth: '70%',
     flexShrink: 1,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
   planMetaText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
+    color: '#334155',
     flexShrink: 1,
+  },
+  planTicketBlock: {
+    minWidth: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  planTicketDay: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 0.6,
+  },
+  planTicketTime: {
+    marginTop: 1,
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
   },
   eventActions: {
     flexDirection: 'row',

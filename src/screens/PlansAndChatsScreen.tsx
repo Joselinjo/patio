@@ -756,6 +756,13 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
               const displayDateTime = evt.dateFormatted
                 ? (evt.time && !evt.dateFormatted.includes(evt.time) ? `${evt.dateFormatted} • ${evt.time}` : evt.dateFormatted)
                 : (evt.time || 'Hoy');
+              const eyebrowText = `${formatCategory(evt.category).toUpperCase()} • ${(cardCampus?.shortName || (isPatioPlan ? 'PATIO' : 'ZAGUÁN')).toUpperCase()}`;
+              const ticketTokens = displayDateTime
+                .split('•')
+                .map((item) => item.trim())
+                .filter(Boolean);
+              const ticketDayLabel = (ticketTokens[0] || displayDateTime).toUpperCase();
+              const ticketTimeLabel = ticketTokens.length > 1 ? ticketTokens.slice(1).join(' • ') : '';
 
               return (
                 <React.Fragment key={evt.id}>
@@ -782,28 +789,25 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
                       <View style={styles.eventCardHeader}>
                         <View style={styles.categoryRow}>
                           {isCreated ? (
-                            <View style={styles.patioBadge}>
-                              <Ionicons name="star" size={10} color="#D97706" />
-                              <Text style={styles.patioBadgeText}>
+                            <View style={[styles.patioBadge, evt.isPrivate && styles.patioBadgeAccent]}>
+                              <Ionicons name={evt.isPrivate ? 'lock-closed-outline' : 'star'} size={10} color={evt.isPrivate ? '#8B1A2B' : '#334155'} />
+                              <Text style={[styles.patioBadgeText, evt.isPrivate && styles.patioBadgeTextAccent]}>
                                 {evt.isPrivate ? 'Plan Privado' : 'Creado por ti'}
                               </Text>
                             </View>
                           ) : isPatioPlan ? (
                             <View style={styles.patioBadge}>
-                              <Ionicons name="people" size={10} color="#0284C7" />
-                              <Text style={[styles.patioBadgeText, { color: '#0369A1' }]}>
+                              <Ionicons name="people" size={10} color="#334155" />
+                              <Text style={styles.patioBadgeText}>
                                 Quedada Patio
                               </Text>
                             </View>
                           ) : (
                             <View style={styles.myPlansZaguanBadge}>
-                              <Ionicons name="checkmark-circle" size={11} color="#166534" />
+                              <Ionicons name="checkmark-circle" size={11} color="#334155" />
                               <Text style={styles.myPlansZaguanBadgeText}>De Zaguán</Text>
                             </View>
                           )}
-                          <View style={styles.categoryBadge}>
-                            <Text style={styles.categoryText}>{formatCategory(evt.category)}</Text>
-                          </View>
 
                           {evt.isPrivate && evt.invitationCode && (
                             <TouchableOpacity
@@ -811,11 +815,11 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
                               onPress={() => sharePrivatePlanInvitation(evt)}
                               activeOpacity={0.7}
                             >
-                              <Ionicons name="key-outline" size={11} color="#7C3AED" />
+                              <Ionicons name="key-outline" size={11} color="#334155" />
                               <Text style={styles.codeHeaderBadgeText}>
                                 Código: <Text style={{ fontWeight: '800' }}>{evt.invitationCode}</Text>
                               </Text>
-                              <Ionicons name="share-social-outline" size={10} color="#7C3AED" />
+                              <Ionicons name="share-social-outline" size={10} color="#334155" />
                             </TouchableOpacity>
                           )}
                         </View>
@@ -832,24 +836,29 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
                         )}
                       </View>
 
+                      <Text style={styles.eventEyebrow}>{eyebrowText}</Text>
                       <Text style={styles.eventTitle}>{evt.title}</Text>
 
                       {Boolean(evt.venueName || evt.location || displayDateTime) && (
                         <View style={styles.planMetaRow}>
                           {Boolean(evt.venueName || evt.location) && (
                             <View style={styles.planMetaItem}>
-                              <Ionicons name="location-sharp" size={13} color="#D97706" />
+                              <Ionicons name="location-sharp" size={13} color="#64748B" />
                               <Text style={styles.planMetaText} numberOfLines={2}>
                                 {evt.venueName || evt.location}
                               </Text>
                             </View>
                           )}
                           {Boolean(displayDateTime) && (
-                            <View style={styles.planMetaItem}>
-                              <Ionicons name="time" size={13} color="#64748B" />
-                              <Text style={styles.planMetaText} numberOfLines={1}>
-                                {displayDateTime}
+                            <View style={styles.planTicketBlock}>
+                              <Text style={styles.planTicketDay} numberOfLines={1}>
+                                {ticketDayLabel}
                               </Text>
+                              {Boolean(ticketTimeLabel) && (
+                                <Text style={styles.planTicketTime} numberOfLines={1}>
+                                  {ticketTimeLabel}
+                                </Text>
+                              )}
                             </View>
                           )}
                         </View>
@@ -1516,7 +1525,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   categoryBadge: {
     backgroundColor: '#F1F5F9',
@@ -1536,11 +1545,20 @@ const styles = StyleSheet.create({
     color: THEME.colors.primary,
   },
   eventTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
     color: '#0F172A',
-    letterSpacing: -0.3,
+    letterSpacing: -0.35,
     marginBottom: 10,
+    lineHeight: 24,
+  },
+  eventEyebrow: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: '#64748B',
+    textTransform: 'uppercase',
+    marginBottom: 6,
   },
   eventMetaRow: {
     flexDirection: 'row',
@@ -1596,6 +1614,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flexWrap: 'wrap',
   },
   privateBadge: {
     flexDirection: 'row',
@@ -2034,55 +2053,62 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: THEME.radius.full,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: '#E2E8F0',
+  },
+  patioBadgeAccent: {
+    backgroundColor: '#FFF1F2',
+    borderColor: '#FBCFE8',
   },
   patioBadgeText: {
     fontSize: 10.5,
-    fontWeight: '800',
-    color: '#92400E',
+    fontWeight: '700',
+    color: '#334155',
+  },
+  patioBadgeTextAccent: {
+    color: '#8B1A2B',
   },
   myPlansZaguanBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: THEME.radius.full,
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: '#E2E8F0',
   },
   myPlansZaguanBadgeText: {
     fontSize: 10.5,
-    fontWeight: '800',
-    color: '#166534',
+    fontWeight: '700',
+    color: '#334155',
   },
   codeHeaderBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F5F3FF',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#DDD6FE',
+    borderColor: '#E2E8F0',
   },
   codeHeaderBadgeText: {
     fontSize: 10.5,
     fontWeight: '600',
-    color: '#6D28D9',
+    color: '#334155',
   },
   planMetaRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
     marginBottom: 10,
     paddingBottom: 8,
     borderBottomWidth: 1,
@@ -2092,14 +2118,43 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    maxWidth: '100%',
+    maxWidth: '70%',
     flexShrink: 1,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
   planMetaText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
+    color: '#334155',
     flexShrink: 1,
+  },
+  planTicketBlock: {
+    minWidth: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  planTicketDay: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: 0.6,
+  },
+  planTicketTime: {
+    marginTop: 1,
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
   },
   planContent: {
     fontSize: 14.5,
