@@ -80,7 +80,9 @@ export async function loadLocalCreatedPlans(): Promise<PlannedEvent[]> {
         // Sincronizar en segundo plano cualquier plan privado que no se hubiera subido a Firestore
         for (const p of cachedPlans) {
           if (p.isPrivate && p.invitationCode) {
-            savePrivatePlanToFirestore(p).catch(() => {});
+            savePrivatePlanToFirestore(p).catch((syncErr) => {
+              console.warn('Error syncing cached private plan on load:', syncErr);
+            });
           }
         }
         return cachedPlans;
@@ -94,7 +96,9 @@ export async function loadLocalCreatedPlans(): Promise<PlannedEvent[]> {
 }
 
 // Iniciar carga inmediatamente en background
-loadLocalCreatedPlans().catch(() => { });
+loadLocalCreatedPlans().catch((err) => {
+  console.warn('Error bootstrapping local plans cache:', err);
+});
 
 /**
  * Comprobar si el usuario se ha apuntado a un post o evento
@@ -147,7 +151,9 @@ export async function toggleAttendZaguanSync(
     console.warn('Error saving attended ids and plans:', err);
   }
 
-  syncPlansToFirestoreUser().catch(() => {});
+  syncPlansToFirestoreUser().catch((err) => {
+    console.warn('Error syncing plans after attend toggle:', err);
+  });
 }
 
 /**
@@ -202,7 +208,9 @@ export async function saveLocalCreatedPlan(plan: PlannedEvent): Promise<void> {
   }
 
   // Sincronizar con el perfil en la nube si el usuario está autenticado
-  syncPlansToFirestoreUser().catch(() => {});
+  syncPlansToFirestoreUser().catch((err) => {
+    console.warn('Error syncing plans after local save:', err);
+  });
 }
 
 /**
@@ -220,7 +228,9 @@ export async function deleteLocalCreatedPlan(planId: string): Promise<void> {
   } catch (err) {
     console.warn('Error deleting local plan from AsyncStorage:', err);
   }
-  syncPlansToFirestoreUser().catch(() => {});
+  syncPlansToFirestoreUser().catch((err) => {
+    console.warn('Error syncing plans after local delete:', err);
+  });
 }
 
 /**
@@ -814,7 +824,11 @@ export async function sharePrivatePlanInvitation(plan: PlannedEvent): Promise<vo
           url,
         });
         return;
-      } catch { }
+      } catch (err) {
+        if ((err as any)?.name !== 'AbortError') {
+          console.warn('Web Share API failed for private invitation:', err);
+        }
+      }
     }
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       try {
@@ -824,7 +838,9 @@ export async function sharePrivatePlanInvitation(plan: PlannedEvent): Promise<vo
           `El enlace directo para tus amigos ya está copiado en tu portapapeles.\n\nAl pincharlo, se les introducirá el código automáticamente y podrán unirse al plan.`
         );
         return;
-      } catch { }
+      } catch (err) {
+        console.warn('Clipboard copy failed for private invitation:', err);
+      }
     }
     Alert.alert('Plan privado', `${shareText}\n\n${url}`);
     return;
@@ -836,8 +852,9 @@ export async function sharePrivatePlanInvitation(plan: PlannedEvent): Promise<vo
       message: shareText,
       url: Platform.OS === 'ios' ? url : undefined,
     });
-  } catch { }
+  } catch (err) {
+    console.warn('Native share failed for private invitation:', err);
+  }
 }
-
 
 

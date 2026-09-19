@@ -114,11 +114,13 @@ function MainApp() {
       try {
         window.open(downloadUrl, '_blank');
         return;
-      } catch {
-        // fallback
+      } catch (err) {
+        console.warn('Could not open download URL in a new tab:', err);
       }
     }
-    Linking.openURL(downloadUrl).catch(() => { });
+    Linking.openURL(downloadUrl).catch((err) => {
+      console.warn('Could not open download URL:', err);
+    });
   };
 
   // Auto-apuntar al usuario cuando termine de autenticarse y completar su perfil (nickname + pato)
@@ -133,7 +135,9 @@ function MainApp() {
         isConfirmedByMe: true,
       }).then(() => {
         if (plan.id && !plan.id.startsWith('init-') && !plan.id.startsWith('zag-')) {
-          toggleAttendPlan(plan.id, 1).catch(() => { });
+          toggleAttendPlan(plan.id, 1).catch((err) => {
+            console.warn('Error syncing attendance increment for pending plan:', err);
+          });
         }
         setCurrentTab('my_plans');
       });
@@ -188,7 +192,9 @@ function MainApp() {
             try {
               const parsed = new URL(planId);
               planId = parsed.searchParams.get('p') || parsed.searchParams.get('plan') || planId;
-            } catch { }
+            } catch (err) {
+              console.warn('Could not parse URL received as planId:', err);
+            }
           }
         }
 
@@ -258,7 +264,9 @@ function MainApp() {
       .then((url) => {
         if (url) handleIncomingUrl(url);
       })
-      .catch(() => { });
+      .catch((err) => {
+        console.warn('Could not read initial deep link URL:', err);
+      });
 
     // 3. Listener en vivo para cuando se pulsa un enlace con la app ya abierta
     const subscription = Linking.addEventListener('url', (event) => {
@@ -562,10 +570,14 @@ function MainApp() {
               if (onSelectNav) onSelectNav();
               try {
                 await logoutUgr();
-              } catch { }
+              } catch (err) {
+                console.warn('Error clearing local profile on logout:', err);
+              }
               try {
                 await logout();
-              } catch { }
+              } catch (err) {
+                console.warn('Error signing out from Firebase Auth:', err);
+              }
             }}
             activeOpacity={0.75}
           >
@@ -695,10 +707,14 @@ function MainApp() {
               onPress={async () => {
                 try {
                   await logoutUgr();
-                } catch { }
+                } catch (err) {
+                  console.warn('Error clearing local profile on compact logout:', err);
+                }
                 try {
                   await logout();
-                } catch { }
+                } catch (err) {
+                  console.warn('Error signing out from Firebase Auth on compact logout:', err);
+                }
               }}
               activeOpacity={0.75}
             >
@@ -911,7 +927,9 @@ function MainApp() {
               isConfirmedByMe: true,
             }).then(() => {
               if (plan.id && !plan.id.startsWith('init-') && !plan.id.startsWith('zag-')) {
-                toggleAttendPlan(plan.id, 1).catch(() => { });
+                toggleAttendPlan(plan.id, 1).catch((err) => {
+                  console.warn('Error syncing attendance increment for joined plan:', err);
+                });
               }
               setCurrentTab('my_plans');
             });

@@ -68,7 +68,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
         try {
           await GoogleSignin.signOut();
-        } catch {}
+        } catch (err) {
+          console.warn('Google signOut pre-login cleanup failed:', err);
+        }
         const response = await GoogleSignin.signIn();
         const idToken = response.data?.idToken || response.idToken;
         if (!idToken) throw new Error('No se pudo obtener el token de Google.');

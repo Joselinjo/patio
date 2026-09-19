@@ -192,15 +192,15 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
       setLocalPlans((prev) =>
         prev.map((e) => {
           if (e.id === event.id) {
+            const baseCount = e.attendeesCount ?? e.attendingCampusDucks ?? 0;
+            const nextCount = newConfirmed
+              ? baseCount + 1
+              : Math.max(0, baseCount - 1);
             return {
               ...e,
               isConfirmedByMe: newConfirmed,
-              attendeesCount: newConfirmed
-                ? ((e.attendeesCount ?? e.attendingCampusDucks) || 0) + 1
-                : Math.max(0, ((e.attendeesCount ?? e.attendingCampusDucks) || 1) - 1),
-              attendingCampusDucks: newConfirmed
-                ? (e.attendingCampusDucks || 0) + 1
-                : Math.max(0, (e.attendingCampusDucks || 1) - 1),
+              attendeesCount: nextCount,
+              attendingCampusDucks: nextCount,
             };
           }
           return e;
@@ -211,15 +211,15 @@ export const PlansAndChatsScreen: React.FC<PlansAndChatsScreenProps> = ({
       setZaguanEvents((prev) =>
         prev.map((e) => {
           if (e.id === event.id) {
+            const baseCount = e.attendeesCount ?? e.attendingCampusDucks ?? 0;
+            const nextCount = newConfirmed
+              ? baseCount + 1
+              : Math.max(0, baseCount - 1);
             return {
               ...e,
               isConfirmedByMe: newConfirmed,
-              attendeesCount: newConfirmed
-                ? ((e.attendeesCount ?? e.attendingCampusDucks) || 0) + 1
-                : Math.max(0, ((e.attendeesCount ?? e.attendingCampusDucks) || 1) - 1),
-              attendingCampusDucks: newConfirmed
-                ? (e.attendingCampusDucks || 0) + 1
-                : Math.max(0, (e.attendingCampusDucks || 1) - 1),
+              attendeesCount: nextCount,
+              attendingCampusDucks: nextCount,
             };
           }
           return e;

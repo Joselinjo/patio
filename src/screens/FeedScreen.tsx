@@ -278,11 +278,13 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
     setZaguanEvents((prev) =>
       prev.map((e) => {
         if (e.id === event.id) {
+          const baseCount = e.attendeesCount ?? e.attendingCampusDucks ?? 0;
+          const nextCount = Math.max(0, baseCount + delta);
           return {
             ...e,
             isConfirmedByMe: willAttend,
-            attendeesCount: Math.max(0, ((e.attendeesCount ?? e.attendingCampusDucks) || 0) + delta),
-            attendingCampusDucks: Math.max(0, (e.attendingCampusDucks || 0) + delta),
+            attendeesCount: nextCount,
+            attendingCampusDucks: nextCount,
           };
         }
         return e;

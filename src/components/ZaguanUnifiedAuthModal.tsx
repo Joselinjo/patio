@@ -147,13 +147,20 @@ export const ZaguanUnifiedAuthModal: React.FC<ZaguanUnifiedAuthModalProps> = ({
       if (isNewlyRegisteredRef.current && auth.currentUser) {
         try {
           await deleteUser(auth.currentUser);
-        } catch {
-          await auth.signOut().catch(() => { });
+        } catch (err) {
+          console.warn('Could not delete incomplete newly-registered user:', err);
+          await auth.signOut().catch((signOutErr) => {
+            console.warn('Could not sign out after failed user deletion:', signOutErr);
+          });
         }
       } else {
-        await auth.signOut().catch(() => { });
+        await auth.signOut().catch((err) => {
+          console.warn('Could not sign out while cancelling auth modal:', err);
+        });
       }
-      logoutUgr().catch(() => { });
+      logoutUgr().catch((err) => {
+        console.warn('Could not reset local profile on auth modal cancel:', err);
+      });
     }
     isNewlyRegisteredRef.current = false;
   };
@@ -263,7 +270,8 @@ export const ZaguanUnifiedAuthModal: React.FC<ZaguanUnifiedAuthModalProps> = ({
           isNewlyRegisteredRef.current = false;
           await handlePostAuth(loggedUser, false);
           return;
-        } catch {
+        } catch (loginErr) {
+          console.warn('Auto-login after register collision failed:', loginErr);
           setErrorMessage('Este correo ya está registrado con otra contraseña. Cambia a "Iniciar sesión".');
         }
       } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
