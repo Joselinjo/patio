@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Información legal | Patio</title>
+  <meta name="description" content="Información legal y de privacidad de Patio, proyecto universitario en versión demo." />
+  <link rel="icon" href="/favicon.ico" />
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #F9F9F7;
+      color: #1A1A1A;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+
+    .nav { padding: 24px 16px; }
+    .nav-inner {
+      max-width: 72rem;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.4);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(0, 0, 0, 0.05);
+      border-radius: 2rem;
+      padding: 16px 32px;
+    }
+    .logo { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+    .logo svg { width: 32px; height: 32px; color: #8B1A2B; }
+    .logo span { font-size: 24px; font-weight: 900; letter-spacing: -0.05em; }
+    .back { font-size: 14px; font-weight: 700; text-decoration: none; opacity: 0.6; transition: opacity 0.15s; }
+    .back:hover { opacity: 1; }
+
+    .content {
+      flex: 1;
+      width: 100%;
+      max-width: 56rem;
+      margin: 0 auto;
+      padding: 80px 24px;
+    }
+    .sheet {
+      background: #FFFFFF;
+      padding: 80px;
+      border-radius: 3rem;
+      border: 1px solid rgba(0, 0, 0, 0.05);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+      overflow-wrap: break-word;
+      hyphens: auto;
+    }
+    h1 {
+      font-size: 48px;
+      line-height: 1;
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      margin: 0 0 48px;
+    }
+    .body { font-size: 18px; line-height: 1.65; opacity: 0.8; }
+    .body section + section { margin-top: 48px; }
+    h2 { font-size: 24px; font-weight: 700; color: #8B1A2B; margin: 0 0 16px; line-height: 1.3; }
+    p { margin: 0; }
+    p + p { margin-top: 16px; }
+    ul { margin: 0; padding-left: 24px; }
+    li + li { margin-top: 12px; }
+    .body a { text-decoration: underline; }
+
+    footer { padding: 80px 24px; border-top: 1px solid rgba(0, 0, 0, 0.05); }
+    .footer-inner {
+      max-width: 72rem;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 40px;
+      flex-wrap: wrap;
+    }
+    .footer-brand { display: flex; align-items: center; gap: 16px; }
+    .footer-brand .logo svg { width: 24px; height: 24px; }
+    .footer-brand .logo span { font-size: 20px; }
+    .copy { font-size: 12px; font-weight: 700; opacity: 0.3; margin-top: 4px; }
+    .footer-links { display: flex; gap: 32px; font-size: 14px; font-weight: 700; opacity: 0.4; }
+    .footer-links a { text-decoration: none; }
+    .footer-links a:hover { opacity: 1; color: #000; }
+
+    @media (max-width: 640px) {
+      .nav-inner { padding: 16px 20px; }
+      .content { padding: 32px 16px; }
+      .sheet { padding: 24px; border-radius: 2rem; }
+      h1 { font-size: 36px; margin-bottom: 32px; }
+      .footer-inner { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="logo" href="/">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M 10.5 2.75 L 12.08 3.08 L 13.83 4.0 L 14.92 5.0 L 15.5 5.83 L 16.42 8.0 L 16.42 8.67 L 16.67 8.92 L 17.33 9.42 L 19.25 10.25 L 20.67 10.5 L 21.42 10.42 L 21.25 11.17 L 20.5 11.92 L 19.42 12.33 L 18.17 12.5 L 15.83 12.42 L 15.08 13.58 L 14.08 14.58 L 12.42 15.58 L 10.42 16.08 L 7.42 16.08 L 7.33 15.0 L 7.83 13.75 L 8.42 13.17 L 9.25 12.67 L 10.92 12.42 L 11.92 11.92 L 12.67 11.0 L 13.08 9.75 L 13.0 8.58 L 12.58 7.67 L 11.42 6.58 L 10.5 6.25 L 9.25 6.25 L 8.0 6.75 L 6.92 7.75 L 6.33 9.25 L 6.33 21.17 L 2.58 21.25 L 2.58 2.83 L 10.42 2.83 Z M 10.67 7.83 L 11.08 7.92 L 11.5 8.42 L 11.42 9.0 L 11.0 9.33 L 10.33 9.25 L 10.0 8.75 L 10.17 8.08 L 10.58 7.92 Z"/></svg>
+        <span>Patio.</span>
+      </a>
+      <a class="back" href="/">Volver</a>
+    </div>
+  </nav>
+
+  <div class="content">
+    <div class="sheet">
+      <h1>Información legal</h1>
+
+      <div class="body">
+        <section>
+          <h2>1. Qué es Patio</h2>
+          <p>
+            Patio es una red de planes universitarios para Granada que hice como trabajo de universidad. Esta web se queda como
+            demo: puedes ver los planes, filtrar por campus y moverte por la app, pero no se pueden crear cuentas, apuntarse ni publicar.
+          </p>
+          <p>
+            Las publicaciones de la comunidad y los anuncios son de ejemplo: los alias son inventados y no hay anunciantes reales.
+          </p>
+        </section>
+
+        <section>
+          <h2>2. Relación con Zaguán</h2>
+          <p>
+            Patio es un proyecto universitario independiente, no un producto de Zaguán. Para que la demo tenga eventos reales usa por
+            debajo la agenda de Zaguán, de la que soy cofundador. Zaguán no es responsable de esta demo ni la representa.
+          </p>
+          <p>
+            Si quieres apuntarte de verdad a alguno de esos eventos, hazlo en <a href="https://www.zaguanapp.com/?utm_source=patio&amp;utm_medium=referral&amp;utm_campaign=demo" target="_blank" rel="noopener">Zaguán</a>.
+          </p>
+        </section>
+
+        <section>
+          <h2>3. Responsable</h2>
+          <p>
+            <b>Jose López López.</b> Para cualquier consulta, o si quieres que borre una cuenta que creaste mientras el registro estuvo
+            abierto, escríbeme a través de mi perfil de GitHub: <a href="https://github.com/Joselinjo" target="_blank" rel="noopener noreferrer">github.com/Joselinjo</a>.
+          </p>
+        </section>
+
+        <section>
+          <h2>4. Tus datos</h2>
+          <ul>
+            <li><b>Cuentas:</b> la demo no permite registrarse ni iniciar sesión, así que no recoge datos personales.</li>
+            <li><b>Tu navegador:</b> guarda en local algunas preferencias, como el campus que eliges. No salen de tu dispositivo y las borras limpiando los datos del sitio.</li>
+            <li><b>Cookies:</b> ni publicitarias ni de analítica.</li>
+            <li><b>Servicios técnicos:</b> el alojamiento (Vercel) y la base de datos (Google Firebase) pueden registrar datos de conexión, como la IP, para funcionar y por seguridad.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>5. Eventos y marcas</h2>
+          <p>
+            Los eventos de Granada salen de fuentes públicas y pueden tener errores o estar desactualizados: confirma fechas, precios y
+            horarios en la web oficial de cada uno.
+          </p>
+          <p>
+            Los nombres de facultades, campus, locales y organizaciones aparecen solo como referencia y no implican ninguna relación ni acuerdo con ellos.
+          </p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <a class="logo" href="/">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M 10.5 2.75 L 12.08 3.08 L 13.83 4.0 L 14.92 5.0 L 15.5 5.83 L 16.42 8.0 L 16.42 8.67 L 16.67 8.92 L 17.33 9.42 L 19.25 10.25 L 20.67 10.5 L 21.42 10.42 L 21.25 11.17 L 20.5 11.92 L 19.42 12.33 L 18.17 12.5 L 15.83 12.42 L 15.08 13.58 L 14.08 14.58 L 12.42 15.58 L 10.42 16.08 L 7.42 16.08 L 7.33 15.0 L 7.83 13.75 L 8.42 13.17 L 9.25 12.67 L 10.92 12.42 L 11.92 11.92 L 12.67 11.0 L 13.08 9.75 L 13.0 8.58 L 12.58 7.67 L 11.42 6.58 L 10.5 6.25 L 9.25 6.25 L 8.0 6.75 L 6.92 7.75 L 6.33 9.25 L 6.33 21.17 L 2.58 21.25 L 2.58 2.83 L 10.42 2.83 Z M 10.67 7.83 L 11.08 7.92 L 11.5 8.42 L 11.42 9.0 L 11.0 9.33 L 10.33 9.25 L 10.0 8.75 L 10.17 8.08 L 10.58 7.92 Z"/></svg>
+          <span>Patio.</span>
+        </a>
+        <p class="copy">© 2026 · Proyecto universitario</p>
+      </div>
+      <div class="footer-links">
+        <a href="/">Demo</a>
+        <a href="https://www.zaguanapp.com/?utm_source=patio&amp;utm_medium=referral&amp;utm_campaign=demo" target="_blank" rel="noopener">Zaguán</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
